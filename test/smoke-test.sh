@@ -25,6 +25,7 @@ check "izolovano jezgro 3"                r 'test "$(cat /sys/devices/system/cpu
 check "/mnt/wd16tb montiran"              r 'findmnt /mnt/wd16tb'
 check "profil vm-test"                    r 'grep -qx vm-test /etc/audioos/profile'
 check "alati: nano btop mc"               r 'command -v nano && command -v btop && command -v mc'
+check "locale en_US.UTF-8 (bez perl upozorenja)" r 'test -z "$(LANG=en_US.UTF-8 perl -e 1 2>&1)"'
 for s in audioos-detect audioos-tune audioos-pmqos audioos-squeezelite lyrionmusicserver ssh systemd-networkd smbd wsdd2; do
     check "servis $s aktivan" r "systemctl is-active --quiet $s"
 done

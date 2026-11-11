@@ -51,12 +51,20 @@ EOF
 say "Paketi"
 # GRUB ne sme sam da piše u EFI NVRAM tokom build-a (radi to instaler).
 echo "grub-efi-amd64 grub2/update_nvram boolean false" | debconf-set-selections 2>/dev/null || true
+# Locale: en_US.UTF-8 (SSH klijenti ga šalju u LANG), sistemski podrazumevano C.UTF-8.
+echo "locales locales/locales_to_be_generated multiselect en_US.UTF-8 UTF-8" | debconf-set-selections 2>/dev/null || true
+echo "locales locales/default_environment_locale select C.UTF-8" | debconf-set-selections 2>/dev/null || true
 apt-get update
 mapfile -t PKGS < <(sed -e 's/#.*//' -e '/^\s*$/d' "$REPO/config/packages.list")
 # AUDIOOS_EXTRA_PACKAGES: dodatni paketi (npr. live-boot za ISO).
 # shellcheck disable=SC2206
 [ -n "${AUDIOOS_EXTRA_PACKAGES:-}" ] && PKGS+=(${AUDIOOS_EXTRA_PACKAGES})
 apt-get install -y "${PKGS[@]}"
+# debconf preseed ne važi ako je locales već bio instaliran - zato i eksplicitno.
+sed -i 's/^# *\(en_US.UTF-8 UTF-8\)/\1/' /etc/locale.gen
+grep -q '^en_US.UTF-8 UTF-8' /etc/locale.gen || echo 'en_US.UTF-8 UTF-8' >> /etc/locale.gen
+locale-gen >/dev/null
+echo 'LANG=C.UTF-8' > /etc/default/locale
 apt-mark hold linux-image-rt-amd64 $(dpkg-query -W -f='${Package}\n' 'linux-image-*-rt-amd64' 2>/dev/null | grep -v '^linux-image-rt-amd64$') >/dev/null
 
 say "Audio\$OS fajlovi"

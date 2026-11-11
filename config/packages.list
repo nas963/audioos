@@ -17,6 +17,7 @@ nano
 curl
 ca-certificates
 jq
+locales
 
 # Kernel i firmware (RT kernel, mikrokod, mreža)
 linux-image-rt-amd64
