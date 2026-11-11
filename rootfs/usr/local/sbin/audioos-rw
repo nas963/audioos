@@ -1,0 +1,23 @@
+#!/bin/bash
+# Audio$OS - trajne izmene sistema dok je root samo za čitanje.
+#
+#   sudo audioos-rw                 shell u pravom root-u (npr. nano /etc/samba/smb.conf)
+#   sudo audioos-rw <komanda...>    izvrši jednu komandu u pravom root-u
+#
+# Izmene važe posle restarta. Trajni podaci (/etc/audioos, LMS, /home, plejliste)
+# su ionako na /data i ne trebaju ovo.
+set -euo pipefail
+. /usr/local/lib/audioos/common.sh
+need_root
+if ! overlay_active; then
+    log "root nije read-only, izmene su već trajne"
+    [ $# -gt 0 ] && exec "$@"
+    exit 0
+fi
+if [ $# -eq 0 ]; then
+    echo "Audio\$OS: pravi root otvoren za pisanje. 'exit' za kraj, zatim: sudo reboot"
+    in_lower /usr/bin/env 'PS1=[audioos-rw] \w # ' /bin/bash --norc -i
+else
+    in_lower "$@"
+fi
+echo "Gotovo. Izmene važe posle restarta (sudo reboot)."

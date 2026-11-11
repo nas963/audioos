@@ -1,0 +1,139 @@
+#!/bin/bash
+# Audio$OS - primena profila mašine. Radi bez mreže (instaler ga pokreće u chroot-u
+# ciljnog sistema; provision.sh ga poziva kad se image pravi sa profilom).
+#
+#   AUDIOOS_PROFILE=n100-ns ./scripts/configure.sh
+#
+# Promenljive okruženja (imaju prednost nad profilom):
+#   AUDIOOS_PROFILE, AUDIOOS_SSH_KEY, AUDIOOS_PASSWORD, AUDIOOS_MUSIC_SPEC,
+#   AUDIOOS_HOSTNAME, AUDIOOS_TARGET_CPUS
+set -euo pipefail
+
+HERE=$(cd "$(dirname "$0")/.." && pwd)
+die() { echo "GREŠKA: $*" >&2; exit 1; }
+[ "$(id -u)" -eq 0 ] || die "pokreni kao root"
+
+# --- Profil ---
+P_NAME=""; P_HOSTNAME=""; P_TARGET_CPUS=""; P_MUSIC_SPEC=""; P_MUSIC_MOUNT=""
+P_LMS_MEDIADIRS=""; P_LMS_PLAYLISTDIR=""; P_NET_ADDRESS=""; P_NET_GATEWAY=""; P_NET_DNS=""
+PROFILE_DIRS=()
+load_profile() {
+    local d=$HERE/profiles/$1 base
+    [ -f "$d/profile.env" ] || die "profil '$1' ne postoji ($d/profile.env)"
+    base=$(sed -n 's/^P_BASE=//p' "$d/profile.env" | tr -d '"'"'")
+    [ -n "$base" ] && load_profile "$base"
+    # shellcheck source=/dev/null
+    . "$d/profile.env"
+    PROFILE_DIRS+=("$d")
+}
+if [ -n "${AUDIOOS_PROFILE:-}" ]; then
+    load_profile "$AUDIOOS_PROFILE"
+    P_NAME=$AUDIOOS_PROFILE
+fi
+HOSTNAME_NEW=${AUDIOOS_HOSTNAME:-${P_HOSTNAME:-audioos}}
+MUSIC_SPEC=${AUDIOOS_MUSIC_SPEC:-$P_MUSIC_SPEC}
+MUSIC_DIR=${P_MUSIC_MOUNT:-/music}
+PLAYLIST_DIR=${P_LMS_PLAYLISTDIR:-/srv/playlists}
+LMS_MEDIADIRS=${P_LMS_MEDIADIRS:-$MUSIC_DIR}
+export AUDIOOS_TARGET_CPUS=${AUDIOOS_TARGET_CPUS:-$P_TARGET_CPUS}
+[ -n "$AUDIOOS_TARGET_CPUS" ] || unset AUDIOOS_TARGET_CPUS
+echo "Profil: ${P_NAME:-generic}  hostname: $HOSTNAME_NEW  muzika: $MUSIC_DIR"
+
+# --- Fajlovi profila (npr. smb.conf) ---
+for d in "${PROFILE_DIRS[@]}"; do
+    [ -d "$d/rootfs" ] && cp -a "$d/rootfs/." /
+done
+mkdir -p /etc/audioos
+echo "${P_NAME:-generic}" > /etc/audioos/profile
+if ! grep -q '^MUSIC_DIR=' /etc/audioos/audioos.conf 2>/dev/null; then
+    printf '\n# iz profila %s\nMUSIC_DIR=%s\n' "${P_NAME:-generic}" "$MUSIC_DIR" >> /etc/audioos/audioos.conf
+fi
+# Putanje koje moraju preživeti restart (read-only root): <podfolder na /data> <putanja>
+cat > /etc/audioos/persist.list <<EOF
+lms        /var/lib/squeezeboxserver
+audioos    /etc/audioos
+home       /home
+samba      /var/lib/samba
+playlists  $PLAYLIST_DIR
+EOF
+
+# --- Sistem ---
+echo "$HOSTNAME_NEW" > /etc/hostname
+cat > /etc/hosts <<EOF
+127.0.0.1   localhost
+127.0.1.1   $HOSTNAME_NEW
+::1         localhost ip6-localhost ip6-loopback
+EOF
+
+if [ -n "$P_NET_ADDRESS" ]; then
+    {
+        echo "# Audio\$OS - statička adresa (profil $P_NAME)"
+        echo "[Match]"
+        echo "Name=en* eth*"
+        echo
+        echo "[Network]"
+        echo "Address=$P_NET_ADDRESS"
+        [ -n "$P_NET_GATEWAY" ] && echo "Gateway=$P_NET_GATEWAY"
+        for dns in $P_NET_DNS; do echo "DNS=$dns"; done
+        echo "LinkLocalAddressing=no"
+        echo "IPv6AcceptRA=no"
+    } > /etc/systemd/network/20-wired.network
+fi
+
+# --- Korisnik ---
+if [ -n "${AUDIOOS_SSH_KEY:-}" ]; then
+    install -d -m 700 -o audio -g audio /home/audio/.ssh
+    printf '%s\n' "$AUDIOOS_SSH_KEY" > /home/audio/.ssh/authorized_keys
+    chown audio:audio /home/audio/.ssh/authorized_keys
+    chmod 600 /home/audio/.ssh/authorized_keys
+fi
+rm -f /etc/sudoers.d/audioos-nopasswd
+if [ -n "${AUDIOOS_PASSWORD:-}" ]; then
+    echo "audio:$AUDIOOS_PASSWORD" | chpasswd
+else
+    # Samo SSH ključ: lozinka zaključana, sudo bez lozinke.
+    passwd -l audio >/dev/null
+    echo 'audio ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/audioos-nopasswd
+    chmod 440 /etc/sudoers.d/audioos-nopasswd
+fi
+
+# --- Muzika i plejliste ---
+mkdir -p "$MUSIC_DIR"
+if [ -n "$MUSIC_SPEC" ] && ! grep -q "[[:space:]]${MUSIC_DIR}[[:space:]]" /etc/fstab 2>/dev/null; then
+    echo "$MUSIC_SPEC $MUSIC_DIR ext4 defaults,noatime,nofail,x-systemd.device-timeout=10s 0 2" >> /etc/fstab
+fi
+mkdir -p "$PLAYLIST_DIR"
+chmod 0777 "$PLAYLIST_DIR"
+
+# --- LMS ---
+LMS_PREFS=/var/lib/squeezeboxserver/prefs
+mkdir -p "$LMS_PREFS"
+if [ ! -s "$LMS_PREFS/server.prefs" ]; then
+    {
+        echo "---"
+        echo "mediadirs:"
+        IFS='|' read -ra dirs <<< "$LMS_MEDIADIRS"
+        for d in "${dirs[@]}"; do echo "  - '$d'"; done
+        echo "playlistdir: '$PLAYLIST_DIR'"
+        echo "wizardDone: 1"
+        echo "language: EN"
+    } > "$LMS_PREFS/server.prefs"
+fi
+chown -R squeezeboxserver:nogroup /var/lib/squeezeboxserver 2>/dev/null || true
+mkdir -p /etc/systemd/system/lyrionmusicserver.service.d
+cat > /etc/systemd/system/lyrionmusicserver.service.d/audioos.conf <<EOF
+[Unit]
+After=audioos-detect.service
+RequiresMountsFor=$MUSIC_DIR $PLAYLIST_DIR
+
+[Service]
+Nice=5
+IOSchedulingClass=best-effort
+IOSchedulingPriority=6
+Restart=always
+RestartSec=5
+EOF
+
+testparm -s /etc/samba/smb.conf >/dev/null 2>&1 || die "smb.conf nije ispravan (testparm)"
+/usr/local/sbin/audioos-apply --offline
+echo "Audio\$OS konfiguracija primenjena (profil: ${P_NAME:-generic}). Kernel: $(cat /etc/audioos/cmdline)"

@@ -4,5 +4,8 @@ echo "  ==========  Audio\$OS  =========="
 echo "  stanje:        audioos-status"
 echo "  podešavanja:   /etc/audioos/audioos.conf  ->  sudo audioos-apply"
 echo "  ažuriranje:    sudo audioos-update"
+if findmnt -n /media/root-ro >/dev/null 2>&1; then
+echo "  root je samo za čitanje - trajne izmene sistema: sudo audioos-rw"
+fi
 echo "  LMS:           http://$(hostname -I | awk '{print $1}'):9000"
 echo

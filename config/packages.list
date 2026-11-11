@@ -44,3 +44,10 @@ wsdd2
 hdparm
 e2fsprogs
 rt-tests
+
+# Bootloader i instalacija (UEFI)
+grub-efi-amd64
+efibootmgr
+gdisk
+dosfstools
+squashfs-tools

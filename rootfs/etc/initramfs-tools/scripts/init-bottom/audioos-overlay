@@ -1,0 +1,53 @@
+#!/bin/sh
+# Audio$OS - read-only root.
+# Pravi root (NVMe) se montira samo za čitanje, a preko njega ide overlay u RAM-u:
+# sistem radi normalno, ali se ništa ne upisuje na disk. Posle restarta je sve kao
+# pre. Trajni podaci su na /data (bind mount-ovi iz /etc/fstab).
+#
+#   audioos.overlay=1   uključeno (podrazumevano u Audio$OS kernel parametrima)
+#   audioos.overlay=0   isključeno: root radi normalno (održavanje)
+#
+# Na sistemu:  /media/root-ro = pravi root (ro),  /media/root-rw = RAM sloj
+PREREQ=""
+prereqs() { echo "$PREREQ"; }
+case "$1" in prereqs) prereqs; exit 0 ;; esac
+
+. /scripts/functions
+# shellcheck disable=SC2154  # rootmnt dolazi iz initramfs-tools okruženja
+rootmnt=${rootmnt}
+
+for arg in $(cat /proc/cmdline); do
+    case "$arg" in
+        boot=live) exit 0 ;;
+        audioos.overlay=1) want=1 ;;
+        audioos.overlay=0) want=0 ;;
+    esac
+done
+[ "${want:-0}" = 1 ] || exit 0
+[ -d "${rootmnt}/etc" ] || exit 0
+
+if ! modprobe overlay; then
+    log_failure_msg "audioos: nema overlay modula - root ostaje normalan"
+    exit 0
+fi
+
+mkdir -p /audioos-ro /audioos-rw
+mount -o remount,ro "${rootmnt}" 2>/dev/null
+if ! mount -o move "${rootmnt}" /audioos-ro; then
+    log_failure_msg "audioos: ne mogu da premestim root"
+    exit 0
+fi
+mount -t tmpfs -o mode=0755,size=25% audioos-rw /audioos-rw
+mkdir -p /audioos-rw/upper /audioos-rw/work
+if ! mount -t overlay -o lowerdir=/audioos-ro,upperdir=/audioos-rw/upper,workdir=/audioos-rw/work \
+        audioos-root "${rootmnt}"; then
+    log_failure_msg "audioos: overlay nije uspeo - root ostaje normalan"
+    umount /audioos-rw
+    mount -o move /audioos-ro "${rootmnt}"
+    exit 0
+fi
+mkdir -p "${rootmnt}/media/root-ro" "${rootmnt}/media/root-rw"
+mount -o move /audioos-ro "${rootmnt}/media/root-ro"
+mount -o move /audioos-rw "${rootmnt}/media/root-rw"
+log_success_msg "audioos: read-only root (overlay) aktivan"
+exit 0

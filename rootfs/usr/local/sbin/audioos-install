@@ -1,0 +1,243 @@
+#!/bin/bash
+# Audio$OS - instaler (pokrece se sa ISO-a, na tty1).
+#
+# Raspored diska: EFI 512 MB | root 16 GB (samo za citanje) | data (ostatak)
+#
+# Automatska instalacija: fajl install.conf na disku sa labelom AUDIOOS-CFG ili
+# na ISO-u (/audioos/install.conf). Promenljive:
+#   PROFILE=n100-ns  DISK=/dev/nvme0n1  AUTO=yes  POWEROFF=yes
+#   SSH_KEY="ssh-ed25519 ..."  PASSWORD=...  SERIAL_CONSOLE=yes
+# Javni SSH kljuc se uzima i iz /audioos/authorized_keys na ISO-u.
+set -uo pipefail
+
+SHARE=/usr/local/share/audioos
+MEDIUM=/run/live/medium
+SQUASH=$MEDIUM/live/filesystem.squashfs
+T=/mnt/target
+ROOT_SIZE=16G
+MAX_DISK_BYTES=$((2 * 1000 ** 4))   # diskovi veci od 2 TB se ne nude (muzika)
+
+PROFILE=""; DISK=""; AUTO=no; POWEROFF=no; SSH_KEY=""; PASSWORD=""; SERIAL_CONSOLE=no
+
+say()  { echo; echo "==> $*"; }
+fail() {
+    echo; echo "!!! INSTALACIJA NIJE USPELA: $*"
+    cleanup
+    if [ "$AUTO" = yes ]; then sleep 5; systemctl poweroff; exit 1; fi
+    echo "Shell za dijagnostiku (exit = restart instalera)."
+    bash -i; exit 1
+}
+cleanup() {
+    for m in $T/data $T/boot/efi $T/sys/firmware/efi/efivars $T/dev/pts $T/dev $T/proc $T/sys $T/run $T; do
+        mountpoint -q "$m" && umount -l "$m"
+    done
+    return 0
+}
+ask() { local p=$1 v; read -r -p "$p" v; echo "$v"; }
+
+load_seed() {
+    local dev mnt=/run/audioos-seed
+    if [ -f "$MEDIUM/audioos/install.conf" ]; then
+        # shellcheck source=/dev/null
+        . "$MEDIUM/audioos/install.conf"
+    fi
+    dev=$(blkid -L AUDIOOS-CFG 2>/dev/null || true)
+    if [ -n "$dev" ]; then
+        mkdir -p "$mnt" && mount -o ro "$dev" "$mnt" && {
+            # shellcheck source=/dev/null
+            [ -f "$mnt/install.conf" ] && . "$mnt/install.conf"
+            umount "$mnt"
+        }
+    fi
+    if [ -z "$SSH_KEY" ] && [ -s "$MEDIUM/audioos/authorized_keys" ]; then
+        SSH_KEY=$(cat "$MEDIUM/audioos/authorized_keys")
+    fi
+}
+
+load_seed
+if [ "$AUTO" = yes ]; then
+    # Izlaz i na serijsku konzolu (pracenje instalacije u VM-u).
+    exec > >(tee -a /dev/console) 2>&1
+fi
+
+clear 2>/dev/null
+cat <<'EOF'
+ ==================================================
+                 Audio$OS instalacija
+ ==================================================
+EOF
+echo " Verzija: $(cat $SHARE/version 2>/dev/null)   CPU: $(nproc) jezgra"
+[ -f "$SQUASH" ] || fail "nema $SQUASH (instaler mora da se pokrene sa ISO-a)"
+
+# --- Profil ---
+# Test profili (vm-*) se ne nude u interaktivnom izboru.
+PROFILES=()
+for p in "$SHARE"/profiles/*/; do p=$(basename "$p"); [[ $p == vm-* ]] || PROFILES+=("$p"); done
+ascii() { sed 's/š/s/g;s/Š/S/g;s/č/c/g;s/Č/C/g;s/ć/c/g;s/Ć/C/g;s/ž/z/g;s/Ž/Z/g;s/đ/dj/g;s/Đ/Dj/g'; }
+if [ -z "$PROFILE" ]; then
+    say "Profil masine"
+    i=1
+    for p in "${PROFILES[@]}"; do
+        desc=$(sed -n '1s/^# *//p' "$SHARE/profiles/$p/profile.env" | sed 's/^Audio\$OS profil: *//' | ascii)
+        printf "  %d) %-10s %s\n" "$i" "$p" "$desc"; i=$((i + 1))
+    done
+    printf "  %d) %-10s %s\n" "$i" "generic" "bez profila (DHCP, disk sa muzikom se podesava kasnije)"
+    while :; do
+        n=$(ask "Izbor [1]: "); n=${n:-1}
+        if [ "$n" -ge 1 ] 2>/dev/null && [ "$n" -le ${#PROFILES[@]} ]; then PROFILE=${PROFILES[$((n - 1))]}; break; fi
+        [ "$n" = "$i" ] && { PROFILE=generic; break; }
+    done
+fi
+[ "$PROFILE" = generic ] || [ -f "$SHARE/profiles/$PROFILE/profile.env" ] || fail "profil $PROFILE ne postoji"
+echo "  profil: $PROFILE"
+
+# --- Disk ---
+live_disk=$(lsblk -no PKNAME "$(findmnt -no SOURCE $MEDIUM 2>/dev/null)" 2>/dev/null | head -1)
+candidates() {
+    lsblk -dbpno NAME,SIZE,TYPE | while read -r name size type; do
+        [ "$type" = disk ] || continue
+        [ "$(basename "$name")" = "$live_disk" ] && continue
+        [ "$size" -gt "$MAX_DISK_BYTES" ] && continue
+        [ "$size" -lt $((24 * 1000 ** 3)) ] && continue
+        echo "$name"
+    done
+}
+if [ -z "$DISK" ]; then
+    say "Disk za sistem (bice OBRISAN)"
+    echo "  Diskovi veci od 2 TB (muzika) i USB sa kog se instalira se ne prikazuju."
+    mapfile -t DISKS < <(candidates)
+    [ ${#DISKS[@]} -gt 0 ] || fail "nema odgovarajuceg diska (24 GB - 2 TB)"
+    i=1
+    for d in "${DISKS[@]}"; do
+        printf "  %d) %-14s %8s  %s\n" "$i" "$d" "$(lsblk -dno SIZE "$d")" "$(lsblk -dno MODEL "$d")"
+        lsblk -no NAME,SIZE,FSTYPE,LABEL "$d" | tail -n +2 | sed 's/^/        /'
+        i=$((i + 1))
+    done
+    while :; do
+        n=$(ask "Izbor [1]: "); n=${n:-1}
+        [ "$n" -ge 1 ] 2>/dev/null && [ "$n" -le ${#DISKS[@]} ] && { DISK=${DISKS[$((n - 1))]}; break; }
+    done
+fi
+[ -b "$DISK" ] || fail "disk $DISK ne postoji"
+size=$(lsblk -dbno SIZE "$DISK")
+[ "$size" -le "$MAX_DISK_BYTES" ] || fail "$DISK je veci od 2 TB - odbijam (verovatno disk sa muzikom)"
+
+# --- Korisnik ---
+if [ "$AUTO" != yes ]; then
+    say "Korisnik 'audio'"
+    [ -n "$SSH_KEY" ] && echo "  SSH kljuc sa ISO-a: ${SSH_KEY:0:40}..."
+    while :; do
+        read -r -s -p "  Lozinka (prazno = samo SSH kljuc): " p1; echo
+        if [ -z "$p1" ]; then
+            [ -n "$SSH_KEY" ] && break
+            echo "  Nema SSH kljuca na ISO-u - lozinka je obavezna."; continue
+        fi
+        read -r -s -p "  Ponovi lozinku: " p2; echo
+        [ "$p1" = "$p2" ] && { PASSWORD=$p1; break; }
+        echo "  Lozinke se ne poklapaju."
+    done
+
+    say "Potvrda"
+    echo "  Disk $DISK ($(lsblk -dno SIZE,MODEL "$DISK")) bice POTPUNO OBRISAN."
+    c=$(ask "  Upisi ime diska ($(basename "$DISK")) za potvrdu: ")
+    [ "$c" = "$(basename "$DISK")" ] || fail "potvrda nije tacna - nista nije menjano"
+fi
+
+# --- Particije ---
+say "Particionisanje $DISK"
+for p in $(lsblk -lnpo NAME "$DISK" | tail -n +2); do umount "$p" 2>/dev/null; done
+wipefs -af "$DISK" >/dev/null
+sgdisk -Z "$DISK" >/dev/null 2>&1
+sgdisk -n1:0:+512M -t1:ef00 -c1:AUDIOOS-EFI \
+       -n2:0:+$ROOT_SIZE -t2:8300 -c2:audioos-root \
+       -n3:0:0 -t3:8300 -c3:audioos-data "$DISK" >/dev/null || fail "sgdisk"
+partprobe "$DISK" 2>/dev/null; udevadm settle
+mapfile -t PARTS < <(lsblk -lnpo NAME "$DISK" | tail -n +2)
+[ ${#PARTS[@]} -eq 3 ] || fail "particije nisu napravljene"
+P_EFI=${PARTS[0]}; P_ROOT=${PARTS[1]}; P_DATA=${PARTS[2]}
+mkfs.vfat -F32 -n AUDIOOS-EFI "$P_EFI" >/dev/null || fail "mkfs EFI"
+mkfs.ext4 -qF -L audioos-root "$P_ROOT" || fail "mkfs root"
+mkfs.ext4 -qF -L audioos-data -m 1 "$P_DATA" || fail "mkfs data"
+
+# --- Kopiranje sistema ---
+say "Kopiranje sistema"
+mkdir -p $T
+mount "$P_ROOT" $T || fail "mount root"
+unsquashfs -f -q -d $T "$SQUASH" || fail "unsquashfs"
+mkdir -p $T/boot/efi $T/data
+mount "$P_EFI" $T/boot/efi && mount "$P_DATA" $T/data || fail "mount efi/data"
+for m in dev dev/pts proc sys run; do mount --bind /$m $T/$m; done
+[ -d /sys/firmware/efi/efivars ] && mount --bind /sys/firmware/efi/efivars $T/sys/firmware/efi/efivars
+
+uuid() { blkid -s UUID -o value "$1"; }
+cat > $T/etc/fstab <<EOF
+# Audio\$OS
+UUID=$(uuid "$P_ROOT")  /          ext4  defaults,noatime           0 0
+UUID=$(uuid "$P_EFI")   /boot/efi  vfat  umask=0077,nofail          0 2
+UUID=$(uuid "$P_DATA")  /data      ext4  defaults,noatime           0 2
+EOF
+
+# --- Konfiguracija ---
+say "Konfiguracija (profil $PROFILE)"
+in_t() { chroot $T /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin "$@"; }
+printf '#!/bin/sh\nexit 101\n' > $T/usr/sbin/policy-rc.d; chmod +x $T/usr/sbin/policy-rc.d
+in_t dpkg --purge live-boot live-boot-initramfs-tools live-tools >/dev/null 2>&1
+rm -f $T/etc/ssh/ssh_host_*; in_t ssh-keygen -A >/dev/null
+rm -f $T/etc/machine-id $T/var/lib/dbus/machine-id; in_t systemd-machine-id-setup >/dev/null
+env_args=()
+[ "$PROFILE" != generic ] && env_args+=(AUDIOOS_PROFILE="$PROFILE")
+[ -n "$SSH_KEY" ] && env_args+=(AUDIOOS_SSH_KEY="$SSH_KEY")
+[ -n "$PASSWORD" ] && env_args+=(AUDIOOS_PASSWORD="$PASSWORD")
+env_args+=(AUDIOOS_TARGET_CPUS="$(nproc --all)")
+in_t "${env_args[@]}" $SHARE/scripts/configure.sh || fail "configure.sh"
+
+# Trajni podaci na /data + bind mount-ovi
+while read -r sub path; do
+    [ -n "$sub" ] || continue
+    mkdir -p "$T/data/$sub" "$T$path"
+    cp -a "$T$path/." "$T/data/$sub/"
+    echo "/data/$sub  $path  none  bind,nofail,x-systemd.requires-mounts-for=/data  0 0" >> $T/etc/fstab
+done < $T/etc/audioos/persist.list
+# Vlasnistvo/prava osnovnih foldera preneta sa originala
+while read -r sub path; do
+    [ -n "$sub" ] && chown --reference="$T$path" "$T/data/$sub" && chmod --reference="$T$path" "$T/data/$sub"
+done < $T/etc/audioos/persist.list
+
+# --- Bootloader ---
+say "Bootloader"
+{
+    echo "GRUB_TIMEOUT=2"
+    echo "GRUB_DISTRIBUTOR='Audio\$OS'"
+    if [ "$SERIAL_CONSOLE" = yes ]; then
+        echo 'GRUB_CMDLINE_LINUX="console=tty0 console=ttyS0,115200n8"'
+        echo 'GRUB_TERMINAL="console serial"'
+        echo 'GRUB_SERIAL_COMMAND="serial --unit=0 --speed=115200"'
+    fi
+} > $T/etc/default/grub.d/00-audioos-boot.cfg
+in_t update-initramfs -u -k all >/dev/null || fail "update-initramfs"
+nvram=(); [ -d /sys/firmware/efi/efivars ] || nvram=(--no-nvram)
+if ! in_t grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=audioos "${nvram[@]}" 2>&1 \
+        | grep -v '^Installing for\|^Installation finished'; then :; fi
+in_t efibootmgr 2>/dev/null | grep -qi audioos && echo "  UEFI unos 'audioos' upisan" \
+    || echo "  UEFI unos nije upisan - koristi se rezervna putanja \\EFI\\BOOT\\BOOTX64.EFI"
+[ -f $T/boot/efi/EFI/audioos/grubx64.efi ] || fail "grub-install"
+# Rezervna kopija na standardnoj putanji (ploce koje zaborave NVRAM unos)
+in_t grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable --no-nvram >/dev/null 2>&1
+in_t update-grub >/dev/null 2>&1 || fail "update-grub"
+rm -f $T/usr/sbin/policy-rc.d
+
+say "Zavrsavanje"
+sync
+cleanup
+echo
+echo " Audio\$OS je instaliran na $DISK (profil $PROFILE)."
+if [ "$PROFILE" != generic ]; then
+    addr=$(sed -n 's/^P_NET_ADDRESS=//p' "$SHARE/profiles/$PROFILE/profile.env" | cut -d/ -f1)
+    [ -n "$addr" ] && echo " Posle restarta: ssh audio@$addr   LMS: http://$addr:9000"
+fi
+if [ "$AUTO" = yes ]; then
+    [ "$POWEROFF" = yes ] && systemctl poweroff || systemctl reboot
+else
+    read -r -p " Izvadi USB/ISO i pritisni Enter za restart... " _
+    systemctl reboot
+fi

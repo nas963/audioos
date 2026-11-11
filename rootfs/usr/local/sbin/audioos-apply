@@ -2,6 +2,7 @@
 # Audio$OS - primenjuje /etc/audioos/audioos.conf.
 #   audioos-apply            primeni sve (servisi se restartuju po potrebi)
 #   audioos-apply --offline  samo generiši fajlove (koristi provision/instaler)
+# Sa read-only root-om fajlovi se upisuju i u pravi root, pa važe i posle restarta.
 set -euo pipefail
 . /usr/local/lib/audioos/common.sh
 need_root
@@ -18,27 +19,36 @@ if [ -n "$iso" ]; then
 fi
 [ "$MITIGATIONS" = off ] && cmd+=" mitigations=off"
 [ "$PMQOS_LATENCY_US" = 0 ] && cmd+=" processor.max_cstate=1 intel_idle.max_cstate=1"
+[ "$READONLY_ROOT" = on ] && cmd+=" audioos.overlay=1" || cmd+=" audioos.overlay=0"
 
-mkdir -p /etc/audioos
-old=$(cat /etc/audioos/cmdline 2>/dev/null || true)
-echo "$cmd" > /etc/audioos/cmdline
-if [ -d /etc/default/grub.d ] || [ -f /etc/default/grub ]; then
-    mkdir -p /etc/default/grub.d
-    echo "GRUB_CMDLINE_LINUX_DEFAULT=\"$cmd\"" > /etc/default/grub.d/audioos.cfg
-    command -v update-grub >/dev/null && [ -d /boot/grub ] && update-grub 2>/dev/null || true
-fi
+gen_files() {
+    mkdir -p /etc/audioos
+    echo "$cmd" > /etc/audioos/cmdline
+    if [ -d /etc/default/grub.d ] || [ -f /etc/default/grub ]; then
+        mkdir -p /etc/default/grub.d
+        echo "GRUB_CMDLINE_LINUX_DEFAULT=\"$cmd\"" > /etc/default/grub.d/audioos.cfg
+        if ! overlay_active && command -v update-grub >/dev/null && [ -f /boot/grub/grub.cfg ]; then
+            update-grub 2>/dev/null || log "update-grub nije uspeo"
+        fi
+    fi
+    # Noćni restart
+    local dropin=/etc/systemd/system/audioos-nightly-reboot.timer.d
+    if [ "$NIGHTLY_REBOOT" = off ]; then
+        rm -rf "$dropin"
+        systemctl disable audioos-nightly-reboot.timer >/dev/null 2>&1 || true
+    else
+        [[ "$NIGHTLY_REBOOT" =~ ^[0-2][0-9]:[0-5][0-9]$ ]] || die "NIGHTLY_REBOOT mora biti HH:MM ili off"
+        mkdir -p "$dropin"
+        printf '[Timer]\nOnCalendar=\nOnCalendar=*-*-* %s:00\n' "$NIGHTLY_REBOOT" > "$dropin/time.conf"
+        systemctl enable audioos-nightly-reboot.timer >/dev/null 2>&1 || true
+    fi
+}
 
-# --- Noćni restart ---
-dropin=/etc/systemd/system/audioos-nightly-reboot.timer.d
-if [ "$NIGHTLY_REBOOT" = off ]; then
-    rm -rf "$dropin"
-    systemctl disable audioos-nightly-reboot.timer >/dev/null 2>&1 || true
-else
-    [[ "$NIGHTLY_REBOOT" =~ ^[0-2][0-9]:[0-5][0-9]$ ]] || die "NIGHTLY_REBOOT mora biti HH:MM ili off"
-    mkdir -p "$dropin"
-    printf '[Timer]\nOnCalendar=\nOnCalendar=*-*-* %s:00\n' "$NIGHTLY_REBOOT" > "$dropin/time.conf"
-    systemctl enable audioos-nightly-reboot.timer >/dev/null 2>&1 || true
+old=$(cat /proc/cmdline 2>/dev/null || true)
+if overlay_active; then
+    in_lower /usr/local/sbin/audioos-apply --offline
 fi
+gen_files
 
 [ "$OFFLINE" = yes ] && exit 0
 
@@ -48,6 +58,8 @@ systemctl restart audioos-pmqos.service
 /usr/local/sbin/audioos-tune
 systemctl restart audioos-nightly-reboot.timer 2>/dev/null || true
 echo "Podešavanja primenjena."
-if [ "$old" != "$cmd" ]; then
-    echo "Kernel parametri su promenjeni - potreban je restart: sudo reboot"
+missing=""
+for p in $cmd; do [[ " $old " == *" $p "* ]] || missing+=" $p"; done
+if [ -n "$missing" ]; then
+    echo "Kernel parametri su promenjeni ($missing ) - potreban je restart: sudo reboot"
 fi

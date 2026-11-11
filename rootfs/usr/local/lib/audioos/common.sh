@@ -60,6 +60,32 @@ lms_rpc() {
 
 lms_up() { curl -s -m 3 -o /dev/null "$LMS_URL_BASE/" ; }
 
-# Root u režimu samo-za-čitanje (faza 2). Bez efekta ako root nije ro.
-root_rw() { if findmnt -no OPTIONS / | grep -qw ro; then mount -o remount,rw / && touch "$AUDIOOS_RUN/root-was-ro"; fi; }
-root_ro() { if [ -e "$AUDIOOS_RUN/root-was-ro" ]; then sync; mount -o remount,ro / && rm -f "$AUDIOOS_RUN/root-was-ro"; fi; }
+# --- Read-only root (overlay) ---
+# Sistem radi na overlay-u u RAM-u; pravi root je na /media/root-ro (samo čitanje).
+AUDIOOS_LOWER=/media/root-ro
+overlay_active() { [ -z "${AUDIOOS_IN_LOWER:-}" ] && findmnt -n "$AUDIOOS_LOWER" >/dev/null 2>&1; }
+
+# Izvrši komandu u pravom root-u (izmene su trajne, aktivne posle restarta).
+# Bez overlay-a komanda se samo izvrši.
+in_lower() {
+    if ! overlay_active; then "$@"; return; fi
+    local L=$AUDIOOS_LOWER m sub path rc mounted=()
+    mount -o remount,rw "$L" || die "ne mogu da otvorim root za pisanje"
+    for m in /proc /sys /dev /dev/pts /run /data /boot/efi; do
+        mountpoint -q "$m" || continue
+        mount --bind "$m" "$L$m" && mounted=("$L$m" "${mounted[@]}")
+    done
+    # Trajni podaci (npr. /etc/audioos) i u chroot-u pokazuju na /data.
+    if [ -r /etc/audioos/persist.list ] && mountpoint -q /data; then
+        while read -r sub path; do
+            [ -n "$sub" ] && [ -d "/data/$sub" ] && [ -d "$L$path" ] || continue
+            mount --bind "/data/$sub" "$L$path" && mounted=("$L$path" "${mounted[@]}")
+        done < /etc/audioos/persist.list
+    fi
+    rc=0
+    chroot "$L" /usr/bin/env AUDIOOS_IN_LOWER=1 "$@" || rc=$?
+    for m in "${mounted[@]}"; do umount "$m" 2>/dev/null || umount -l "$m"; done
+    sync
+    mount -o remount,ro "$L" 2>/dev/null || log "upozorenje: root ostaje otvoren za pisanje do restarta"
+    return $rc
+}

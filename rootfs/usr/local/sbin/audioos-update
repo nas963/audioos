@@ -79,8 +79,13 @@ update_kernel() {
     echo "Kernel ažuriran; novi kernel se koristi posle restarta."
 }
 
-[ "$CHECK" = yes ] || root_rw
-trap '[ "$CHECK" = yes ] || root_ro' EXIT
+# Read-only root: ažuriranje ide u pravi root, aktivno posle restarta.
+if [ "$CHECK" = no ] && overlay_active; then
+    in_lower /usr/local/sbin/audioos-update "$@"
+    echo
+    echo "Ažuriranje upisano. Aktivira se posle restarta: sudo reboot"
+    exit 0
+fi
 case "$WHAT" in
     all)    update_system; update_lms ;;
     system) update_system ;;

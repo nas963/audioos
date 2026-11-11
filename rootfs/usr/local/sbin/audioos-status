@@ -20,6 +20,10 @@ row "Izolovano jezgro" "${HW_ISO_CPU:-nema}  (kernel: ${HW_KERNEL_ISOLATED:-nije
 [ "${HW_CMDLINE_STALE:-no}" = yes ] && row "UPOZORENJE" "kernel parametri ne odgovaraju hardveru: sudo audioos-apply && sudo reboot"
 row "Governor" "$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null || echo n/a)"
 row "PM QoS" "$( [ "$(svc audioos-pmqos)" = active ] && echo "<= ${PMQOS_LATENCY_US} µs" || echo isključen)"
+if overlay_active; then root_mode="samo za čitanje (overlay u RAM-u)"; else root_mode="normalan (izmene se pišu na disk)"; fi
+row "Root" "$root_mode"
+row "/data" "$(findmnt -no SOURCE /data 2>/dev/null || echo 'nije montiran')"
+row "Verzija" "$(cat /usr/local/share/audioos/version 2>/dev/null) (profil $(cat /etc/audioos/profile 2>/dev/null))"
 row "Uptime" "$(uptime -p)"
 echo
 echo "${b}DAC${n}"

@@ -33,7 +33,8 @@ check "nema neuspelih servisa"            r '! systemctl --failed --no-legend | 
 echo "DAC:"
 check "USB DAC detektovan"                r 'grep -q DAC_PRESENT=yes /run/audioos/dac.env'
 check "squeezelite na izolovanom jezgru"  r 'test "$(taskset -pc $(systemctl show -p MainPID --value audioos-squeezelite) | awk -F": " "{print \$2}")" = 3'
-check "squeezelite ima RT nit"            r 'ps -L -o rtprio= -p $(systemctl show -p MainPID --value audioos-squeezelite) | grep -qE "[0-9]"'
+# Izlazna nit nastaje tek kad se plejer poveže sa LMS-om - čekaj do 30 s.
+check "squeezelite ima RT nit"            r 'for i in $(seq 1 15); do ps -L -o rtprio= -p $(systemctl show -p MainPID --value audioos-squeezelite) | grep -qE "[0-9]" && exit 0; sleep 2; done; exit 1'
 
 echo "Samba:"
 check "nmbd isključen"                    r '! systemctl is-active --quiet nmbd'
