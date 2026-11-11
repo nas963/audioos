@@ -31,8 +31,10 @@ firmware-intel-misc
 alsa-utils
 squeezelite
 flac
+lame
 
 # Alati
+python3
 btop
 mc
 
