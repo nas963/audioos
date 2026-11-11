@@ -1,0 +1,7 @@
+[Unit]
+Description=Audio$OS - ponovna detekcija DAC-a (udev)
+After=audioos-detect.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/audioos-dac-detect

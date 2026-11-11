@@ -1,0 +1,53 @@
+#!/bin/bash
+# Audio$OS - primenjuje /etc/audioos/audioos.conf.
+#   audioos-apply            primeni sve (servisi se restartuju po potrebi)
+#   audioos-apply --offline  samo generiši fajlove (koristi provision/instaler)
+set -euo pipefail
+. /usr/local/lib/audioos/common.sh
+need_root
+audioos_load_config
+OFFLINE=no; [ "${1:-}" = --offline ] && OFFLINE=yes
+
+iso=$(resolve_isolate_cpu)
+house=$(housekeeping_cpus "$iso")
+
+# --- Kernel parametri ---
+cmd="quiet threadirqs nowatchdog nmi_watchdog=0 usbcore.autosuspend=-1 audit=0 tsc=reliable"
+if [ -n "$iso" ]; then
+    cmd+=" isolcpus=domain,managed_irq,$iso nohz_full=$iso rcu_nocbs=$iso irqaffinity=$house"
+fi
+[ "$MITIGATIONS" = off ] && cmd+=" mitigations=off"
+[ "$PMQOS_LATENCY_US" = 0 ] && cmd+=" processor.max_cstate=1 intel_idle.max_cstate=1"
+
+mkdir -p /etc/audioos
+old=$(cat /etc/audioos/cmdline 2>/dev/null || true)
+echo "$cmd" > /etc/audioos/cmdline
+if [ -d /etc/default/grub.d ] || [ -f /etc/default/grub ]; then
+    mkdir -p /etc/default/grub.d
+    echo "GRUB_CMDLINE_LINUX_DEFAULT=\"$cmd\"" > /etc/default/grub.d/audioos.cfg
+    command -v update-grub >/dev/null && [ -d /boot/grub ] && update-grub 2>/dev/null || true
+fi
+
+# --- Noćni restart ---
+dropin=/etc/systemd/system/audioos-nightly-reboot.timer.d
+if [ "$NIGHTLY_REBOOT" = off ]; then
+    rm -rf "$dropin"
+    systemctl disable audioos-nightly-reboot.timer >/dev/null 2>&1 || true
+else
+    [[ "$NIGHTLY_REBOOT" =~ ^[0-2][0-9]:[0-5][0-9]$ ]] || die "NIGHTLY_REBOOT mora biti HH:MM ili off"
+    mkdir -p "$dropin"
+    printf '[Timer]\nOnCalendar=\nOnCalendar=*-*-* %s:00\n' "$NIGHTLY_REBOOT" > "$dropin/time.conf"
+    systemctl enable audioos-nightly-reboot.timer >/dev/null 2>&1 || true
+fi
+
+[ "$OFFLINE" = yes ] && exit 0
+
+systemctl daemon-reload
+systemctl restart audioos-pmqos.service
+/usr/local/sbin/audioos-detect
+/usr/local/sbin/audioos-tune
+systemctl restart audioos-nightly-reboot.timer 2>/dev/null || true
+echo "Podešavanja primenjena."
+if [ "$old" != "$cmd" ]; then
+    echo "Kernel parametri su promenjeni - potreban je restart: sudo reboot"
+fi

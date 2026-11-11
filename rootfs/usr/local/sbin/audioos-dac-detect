@@ -1,0 +1,134 @@
+#!/bin/bash
+# Audio$OS - pronalazi USB DAC, čita šta podržava i generiše argumente za squeezelite.
+# Pokreće se pri bootu (iz audioos-detect) i iz udev-a kad se DAC uključi.
+# Rezultat: /run/audioos/dac.env i /run/audioos/squeezelite.args
+set -u
+. /usr/local/lib/audioos/common.sh
+audioos_load_config
+mkdir -p "$AUDIOOS_RUN"
+
+is_usb_card() { readlink -f "/sys/class/sound/card$1/device" 2>/dev/null | grep -q '/usb[0-9]'; }
+
+find_card() {
+    local c id
+    for c in /proc/asound/card[0-9]*; do
+        [ -d "$c" ] || continue
+        c=${c##*card}
+        id=$(cat "/proc/asound/card$c/id")
+        if [ "$DAC_CARD" = auto ]; then
+            is_usb_card "$c" && { echo "$c"; return; }
+        elif [ "$id" = "$DAC_CARD" ]; then
+            echo "$c"; return
+        fi
+    done
+}
+
+# PCI uređaj (USB kontroler) na koji je kartica prikačena.
+usb_controller() {
+    readlink -f "/sys/class/sound/card$1/device" | tr '/' '\n' \
+        | grep -E '^[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-9a-f]$' | tail -1
+}
+
+card=$(find_card)
+args=()
+if [ -z "$card" ]; then
+    {
+        echo "DAC_PRESENT=no"
+    } > "$AUDIOOS_RUN/dac.env"
+    : > "$AUDIOOS_RUN/squeezelite.args"
+    log "USB DAC nije pronađen"
+else
+    id=$(cat "/proc/asound/card$card/id")
+    name=$(cat "/sys/class/sound/card$card/device/../product" 2>/dev/null \
+           || sed -n 's/^ *[0-9]* \[[^]]*\]: //p' /proc/asound/cards | sed -n "$((card + 1))p")
+    stream="/proc/asound/card$card/stream0"
+    # Samo Playback sekcija.
+    pb=$(awk '/^Playback:/ {p=1; next} /^Capture:/ {p=0} p' "$stream" 2>/dev/null)
+    formats=$(echo "$pb" | awk -F': ' '/Format:/ {print $2}' | sort -u | tr '\n' ' ')
+    rates_raw=$(echo "$pb" | awk -F': ' '/Rates:/ {print $2}')
+    if echo "$rates_raw" | grep -q continuous; then
+        min=$(echo "$rates_raw" | grep -oE '[0-9]+' | sort -n | head -1)
+        max=$(echo "$rates_raw" | grep -oE '[0-9]+' | sort -n | tail -1)
+        rates="$min-$max"
+    else
+        rates=$(echo "$rates_raw" | grep -oE '[0-9]+' | sort -nu | tr '\n' ',' | sed 's/,$//')
+        max=$(echo "$rates" | tr ',' '\n' | tail -1)
+    fi
+    [ -n "$SQ_MAX_RATE" ] && [ "${max:-0}" -gt "$SQ_MAX_RATE" ] && max=$SQ_MAX_RATE
+
+    # DSD: native format iz kernela ili DoP preko PCM-a.
+    native=""
+    for f in DSD_U32_BE DSD_U32_LE DSD_U16_BE DSD_U16_LE DSD_U8; do
+        case " $formats " in *" $f "*) native=$f; break ;; esac
+    done
+    dop_max=""
+    for r in 705600 352800 176400; do
+        [ "${max:-0}" -ge "$r" ] && { dop_max=$r; break; }
+    done
+    dsd_mode=off; dsd_arg=""
+    case "$DSD_MODE" in
+        auto|native)
+            if [ -n "$native" ]; then
+                dsd_mode=native
+                fmt=$(echo "${native#DSD_}" | tr 'A-Z' 'a-z' | sed 's/_//')
+                dsd_arg="${DSD_DELAY_MS}:${fmt}"
+            elif [ "$DSD_MODE" = auto ] && [ -n "$dop_max" ]; then
+                dsd_mode=dop; dsd_arg="$DSD_DELAY_MS"
+            fi ;;
+        dop)
+            [ -n "$dop_max" ] && { dsd_mode=dop; dsd_arg="$DSD_DELAY_MS"; } ;;
+    esac
+    case "$dsd_mode" in
+        dop) case "$dop_max" in 705600) dsd_max=DSD256 ;; 352800) dsd_max=DSD128 ;; *) dsd_max=DSD64 ;; esac ;;
+        native) dsd_max="native ($native)" ;;
+        *) dsd_max=none ;;
+    esac
+
+    ctrl=$(usb_controller "$card")
+    {
+        echo "DAC_PRESENT=yes"
+        echo "DAC_CARD_INDEX=$card"
+        echo "DAC_ID=$id"
+        printf "DAC_NAME=%q\n" "$name"
+        printf "DAC_FORMATS=%q\n" "${formats% }"
+        echo "DAC_RATES=$rates"
+        echo "DAC_MAX_RATE=$max"
+        echo "DAC_DSD_MODE=$dsd_mode"
+        echo "DAC_DSD_MAX=$dsd_max"
+        echo "DAC_USB_CONTROLLER=$ctrl"
+    } > "$AUDIOOS_RUN/dac.env"
+
+    [ "$SQ_RATES" = auto ] && sq_rates=$rates || sq_rates=$SQ_RATES
+    [ -n "$SQ_MAX_RATE" ] && [ "$SQ_RATES" = auto ] && sq_rates=$(echo "$rates" | tr ',' '\n' \
+        | awk -v m="$SQ_MAX_RATE" '$1<=m' | paste -sd,)
+    args=(-n "$PLAYER_NAME" -m "$(player_mac)" -s 127.0.0.1
+          -o "hw:CARD=$id,DEV=0" -a "$SQ_ALSA" -b "$SQ_BUFFER" -p "$SQ_RT_PRIO"
+          -r "$sq_rates")
+    [ -n "$dsd_arg" ] && args+=(-D "$dsd_arg")
+    [ "$UPSAMPLE" != off ] && args+=(-R "$UPSAMPLE")
+    # shellcheck disable=SC2206
+    [ -n "$SQ_EXTRA" ] && args+=($SQ_EXTRA)
+
+    printf '%q ' "${args[@]}" > "$AUDIOOS_RUN/squeezelite.args.tmp"
+    log "DAC: $name ($id), formati: $formats, max $max Hz, DSD: $dsd_mode ($dsd_max)"
+fi
+
+# Restartuj plejer samo ako su se argumenti promenili.
+new="$AUDIOOS_RUN/squeezelite.args.tmp"
+cur="$AUDIOOS_RUN/squeezelite.args"
+[ -e "$new" ] || : > "$new"
+if ! cmp -s "$new" "$cur"; then
+    mv "$new" "$cur"
+    if [ -s "$cur" ]; then
+        systemctl --no-block restart audioos-squeezelite.service
+    else
+        systemctl --no-block stop audioos-squeezelite.service
+    fi
+else
+    rm -f "$new"
+    [ -s "$cur" ] && systemctl --no-block start audioos-squeezelite.service
+fi
+
+# IRQ USB kontrolera DAC-a na izolovano jezgro.
+/usr/local/sbin/audioos-tune irq || true
+exit 0

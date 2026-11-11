@@ -1,0 +1,12 @@
+[Unit]
+Description=Audio$OS - bit-perfect podešavanje lokalnog plejera u LMS-u
+After=lyrionmusicserver.service audioos-squeezelite.service
+Wants=lyrionmusicserver.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/audioos-lms-init
+TimeoutStartSec=6min
+
+[Install]
+WantedBy=multi-user.target

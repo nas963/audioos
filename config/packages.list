@@ -1,0 +1,46 @@
+# Paketi koje provision.sh instalira (Debian 13 trixie).
+# Jedan paket po liniji, # = komentar.
+
+# Osnova
+systemd-sysv
+udev
+kmod
+dbus
+sudo
+openssh-server
+chrony
+iproute2
+procps
+util-linux
+less
+nano
+curl
+ca-certificates
+jq
+
+# Kernel i firmware (RT kernel, mikrokod, mreža)
+linux-image-rt-amd64
+initramfs-tools
+zstd
+intel-microcode
+amd64-microcode
+firmware-realtek
+firmware-intel-misc
+
+# Audio
+alsa-utils
+squeezelite
+flac
+
+# Alati
+btop
+mc
+
+# Deljenje muzike na mreži (Windows/Mac/Android)
+samba
+wsdd2
+
+# Diskovi i merenje
+hdparm
+e2fsprogs
+rt-tests

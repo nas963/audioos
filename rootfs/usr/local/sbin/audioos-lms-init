@@ -1,0 +1,25 @@
+#!/bin/bash
+# Audio$OS - posle starta LMS-a: lokalni plejer na bit-perfect (fiksna jačina 100%).
+set -u
+. /usr/local/lib/audioos/common.sh
+audioos_load_config
+
+for _ in $(seq 1 120); do lms_up && break; sleep 2; done
+lms_up || die "LMS ne odgovara"
+
+mac=$(player_mac)
+# Sačekaj da se lokalni plejer javi (ako DAC postoji).
+[ -s "$AUDIOOS_RUN/squeezelite.args" ] || exit 0
+for _ in $(seq 1 60); do
+    n=$(lms_rpc "" '["players",0,99]' | jq -r --arg m "$mac" '[.result.players_loop[]? | select(.playerid==$m)] | length')
+    [ "${n:-0}" -gt 0 ] && break
+    sleep 2
+done
+[ "${n:-0}" -gt 0 ] || { log "lokalni plejer se nije javio LMS-u"; exit 0; }
+
+# digitalVolumeControl 0 = "Output level fixed at 100%" (nema softverske jačine)
+lms_rpc "$mac" '["playerpref","digitalVolumeControl","0"]' >/dev/null
+lms_rpc "$mac" '["mixer","volume","100"]' >/dev/null
+# Bez preskakanja/replay gain obrade
+lms_rpc "$mac" '["playerpref","replayGainMode","0"]' >/dev/null
+log "lokalni plejer $mac podešen: fiksna jačina 100%, bez replay gain-a"

@@ -1,0 +1,12 @@
+[Unit]
+Description=Audio$OS - ograničenje C-stanja CPU-a (PM QoS)
+DefaultDependencies=no
+After=local-fs.target
+Before=sysinit.target
+
+[Service]
+ExecStart=/usr/local/sbin/audioos-pmqos
+Restart=always
+
+[Install]
+WantedBy=sysinit.target

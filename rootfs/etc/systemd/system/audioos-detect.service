@@ -1,0 +1,13 @@
+[Unit]
+Description=Audio$OS - detekcija hardvera i DAC-a
+After=systemd-udev-settle.service systemd-udev-trigger.service local-fs.target
+Wants=systemd-udev-trigger.service
+Before=audioos-squeezelite.service audioos-tune.service lyrionmusicserver.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/audioos-detect
+
+[Install]
+WantedBy=multi-user.target

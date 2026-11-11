@@ -1,0 +1,69 @@
+#!/bin/bash
+# Audio$OS - pregled stanja.
+#   audioos-status             pregled
+#   audioos-status --latency   + merenje latencije (cyclictest, 60 s, treba sudo)
+set -u
+. /usr/local/lib/audioos/common.sh
+audioos_load_config
+[ -r "$AUDIOOS_RUN/dac.env" ] && . "$AUDIOOS_RUN/dac.env"
+
+b=$(tput bold 2>/dev/null || true); n=$(tput sgr0 2>/dev/null || true)
+row() { printf "  %-22s %s\n" "$1" "$2"; }
+svc() { systemctl is-active "$1" 2>/dev/null; }
+
+echo "${b}${AUDIOOS_NAME}${n} - $(hostname)"
+echo
+echo "${b}Sistem${n}"
+row "CPU" "${HW_CPU_MODEL:-?} (${HW_CPUS:-?} jezgra)"
+row "Kernel" "$(uname -r)  RT: ${HW_RT_KERNEL:-?}"
+row "Izolovano jezgro" "${HW_ISO_CPU:-nema}  (kernel: ${HW_KERNEL_ISOLATED:-nije butovan sa isolcpus})"
+[ "${HW_CMDLINE_STALE:-no}" = yes ] && row "UPOZORENJE" "kernel parametri ne odgovaraju hardveru: sudo audioos-apply && sudo reboot"
+row "Governor" "$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null || echo n/a)"
+row "PM QoS" "$( [ "$(svc audioos-pmqos)" = active ] && echo "<= ${PMQOS_LATENCY_US} µs" || echo isključen)"
+row "Uptime" "$(uptime -p)"
+echo
+echo "${b}DAC${n}"
+if [ "${DAC_PRESENT:-no}" = yes ]; then
+    row "Uređaj" "$DAC_NAME (hw:CARD=$DAC_ID)"
+    row "Formati" "$DAC_FORMATS"
+    row "Frekvencije" "$DAC_RATES"
+    row "DSD" "$DAC_DSD_MODE, max $DAC_DSD_MAX"
+    row "USB kontroler / IRQ" "$DAC_USB_CONTROLLER / $(cat "$AUDIOOS_RUN/dac-irqs" 2>/dev/null)"
+    st=$(cat /proc/asound/card"$DAC_CARD_INDEX"/pcm0p/sub0/hw_params 2>/dev/null | tr '\n' ' ')
+    row "Trenutno" "${st:-zatvoren}"
+else
+    row "Uređaj" "nije pronađen"
+fi
+echo
+echo "${b}Servisi${n}"
+for s in "$LMS_SERVICE" audioos-squeezelite audioos-pmqos chrony ssh; do row "$s" "$(svc "$s")"; done
+pid=$(systemctl show -p MainPID --value audioos-squeezelite 2>/dev/null)
+if [ -n "$pid" ] && [ "$pid" != 0 ]; then
+    row "squeezelite jezgro" "$(taskset -pc "$pid" 2>/dev/null | awk -F': ' '{print $2}')"
+    row "squeezelite niti RT" "$(ps -L -o rtprio= -p "$pid" | sort -u | grep -v -- - | tr '\n' ' ')"
+fi
+echo
+echo "${b}LMS${n}"
+if lms_up; then
+    row "Verzija" "$(lms_rpc "" '["version","?"]' | jq -r '.result._version')"
+    lms_rpc "" '["serverstatus",0,99]' | jq -r '.result.players_loop[]? | "  \(.name): \(if .isplaying==1 then "svira" else "stoji" end) (\(.model), \(.ip))"'
+    row "Skeniranje" "$(lms_rpc "" '["rescan","?"]' | jq -r 'if .result._rescan=="1" then "u toku" else "završeno" end')"
+else
+    row "Status" "ne odgovara"
+fi
+echo
+echo "${b}Muzika${n}"
+row "$MUSIC_DIR" "$(findmnt -no SOURCE,FSTYPE "$MUSIC_DIR" 2>/dev/null || echo 'nije montiran')"
+for d in /sys/block/sd*; do
+    [ -e "$d" ] && [ "$(cat "$d/queue/rotational")" = 1 ] || continue
+    row "/dev/${d##*/}" "$(hdparm -C "/dev/${d##*/}" 2>/dev/null | awk -F': ' '/state/ {print $2}')"
+done
+
+if [ "${1:-}" = --latency ]; then
+    need_root
+    echo
+    echo "${b}Latencija (cyclictest 60 s)${n}"
+    cpus=${HW_ISO_CPU:-0}
+    cyclictest -q -m -p 95 -i 200 -D 60 -a "$cpus" -t 1 -h 400 --mainaffinity="${HW_HOUSE_CPUS:-0}" 2>/dev/null \
+        | awk '/^# Max Latencies/ {print "  max: " $4 " µs"} /^# Avg Latencies/ {print "  prosek: " $4 " µs"}'
+fi

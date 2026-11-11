@@ -1,0 +1,12 @@
+#!/bin/bash
+# Audio$OS - provera sintakse skripti (i shellcheck ako je instaliran).
+cd "$(dirname "$0")/.." || exit 1
+rc=0
+files=(rootfs/usr/local/sbin/* rootfs/usr/local/lib/audioos/common.sh scripts/*.sh test/*.sh)
+for f in "${files[@]}"; do bash -n "$f" || { echo "SINTAKSA: $f"; rc=1; }; done
+if grep -rlI $'\r' --exclude-dir=.git . ; then echo "CRLF u gornjim fajlovima"; rc=1; fi
+if command -v shellcheck >/dev/null; then
+    shellcheck -S warning -e SC2034,SC2046 -x "${files[@]}" || rc=1
+fi
+[ $rc = 0 ] && echo "lint OK"
+exit $rc

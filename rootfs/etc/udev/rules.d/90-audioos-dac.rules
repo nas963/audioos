@@ -1,0 +1,3 @@
+# Audio$OS - kad se uključi USB zvučna kartica, ponovo detektuj DAC i podesi squeezelite.
+ACTION=="add", SUBSYSTEM=="sound", KERNEL=="card*", SUBSYSTEMS=="usb", TAG+="systemd", ENV{SYSTEMD_WANTS}+="audioos-dac-detect.service"
+ACTION=="remove", SUBSYSTEM=="sound", KERNEL=="card*", RUN+="/usr/bin/systemctl --no-block start audioos-dac-detect.service"

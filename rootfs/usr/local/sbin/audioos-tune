@@ -1,0 +1,70 @@
+#!/bin/bash
+# Audio$OS - podešavanja sistema za reprodukciju (pri bootu i posle promene DAC-a).
+#   audioos-tune          sve
+#   audioos-tune irq      samo prekidi USB kontrolera DAC-a
+set -u
+. /usr/local/lib/audioos/common.sh
+audioos_load_config
+[ -r "$AUDIOOS_RUN/dac.env" ] && . "$AUDIOOS_RUN/dac.env"
+
+tune_cpu() {
+    local g
+    for g in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do
+        [ -w "$g" ] && echo "$CPU_GOVERNOR" > "$g" 2>/dev/null
+    done
+    # Sve ostale (ne-USB-DAC) prekide na jezgra za održavanje.
+    if [ -n "${HW_ISO_CPU:-}" ]; then
+        echo "$HW_HOUSE_CPUS" > /proc/irq/default_smp_affinity_list 2>/dev/null \
+            || printf '%x' $(( (1 << HW_CPUS) - 1 - (1 << HW_ISO_CPU) )) > /proc/irq/default_smp_affinity 2>/dev/null
+        local i
+        for i in /proc/irq/[0-9]*; do
+            echo "$HW_HOUSE_CPUS" > "$i/smp_affinity_list" 2>/dev/null
+        done
+    fi
+}
+
+tune_usb() {
+    echo -1 > /sys/module/usbcore/parameters/autosuspend 2>/dev/null
+    local p
+    for p in /sys/bus/usb/devices/*/power/control; do echo on > "$p" 2>/dev/null; done
+}
+
+tune_disks() {
+    local b dev
+    for b in /sys/block/sd*; do
+        [ -e "$b" ] || continue
+        dev=/dev/${b##*/}
+        if [ "$(cat "$b/queue/rotational")" = 1 ]; then
+            echo mq-deadline > "$b/queue/scheduler" 2>/dev/null
+            # 240 = 20 min; hdparm -S jedinice: 1-240 = n*5 s, 241-251 = (n-240)*30 min
+            if [ "$HDD_SPINDOWN_MIN" -gt 0 ] 2>/dev/null; then
+                local s=$(( HDD_SPINDOWN_MIN * 12 ))
+                [ "$s" -gt 240 ] && s=$(( 240 + (HDD_SPINDOWN_MIN + 29) / 30 ))
+                hdparm -q -S "$s" "$dev" 2>/dev/null
+            fi
+        fi
+    done
+}
+
+# IRQ (i IRQ nit, sa threadirqs/RT kernelom) USB kontrolera DAC-a -> izolovano jezgro, visok prioritet.
+tune_irq() {
+    [ "${DAC_PRESENT:-no}" = yes ] && [ -n "${DAC_USB_CONTROLLER:-}" ] || return 0
+    local pci=/sys/bus/pci/devices/$DAC_USB_CONTROLLER irqs="" irq pid
+    if [ -d "$pci/msi_irqs" ]; then irqs=$(ls "$pci/msi_irqs"); else irqs=$(cat "$pci/irq"); fi
+    for irq in $irqs; do
+        [ -n "${HW_ISO_CPU:-}" ] && [ -e "/proc/irq/$irq/smp_affinity_list" ] \
+            && echo "$HW_ISO_CPU" 2>/dev/null > "/proc/irq/$irq/smp_affinity_list"
+        for pid in $(ps -eo pid=,comm= | awk -v p="^irq/$irq-" '$2 ~ p {print $1}'); do
+            chrt -f -p "$IRQ_RT_PRIO" "$pid" 2>/dev/null
+            [ -n "${HW_ISO_CPU:-}" ] && taskset -pc "$HW_ISO_CPU" "$pid" >/dev/null 2>&1
+        done
+    done
+    echo "$irqs" | tr '\n' ' ' > "$AUDIOOS_RUN/dac-irqs"
+}
+
+case "${1:-all}" in
+    irq) tune_irq ;;
+    all) tune_cpu; tune_usb; tune_disks; tune_irq ;;
+    *) die "upotreba: audioos-tune [all|irq]" ;;
+esac
+exit 0

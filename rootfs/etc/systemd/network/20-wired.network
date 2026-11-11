@@ -1,0 +1,12 @@
+[Match]
+Name=en* eth*
+
+[Network]
+DHCP=yes
+# Statička adresa: zameni DHCP=yes sa
+# Address=192.168.1.50/24
+# Gateway=192.168.1.1
+# DNS=192.168.1.1
+
+[DHCPv4]
+UseDomains=yes

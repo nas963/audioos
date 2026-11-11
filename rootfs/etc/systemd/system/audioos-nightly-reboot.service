@@ -1,0 +1,7 @@
+[Unit]
+Description=Audio$OS - noćni restart (ako ništa ne svira)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/audioos-nightly-reboot
+TimeoutStartSec=4h

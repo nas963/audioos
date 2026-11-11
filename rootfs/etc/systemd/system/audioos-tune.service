@@ -1,0 +1,11 @@
+[Unit]
+Description=Audio$OS - podešavanja za reprodukciju
+After=audioos-detect.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/audioos-tune all
+
+[Install]
+WantedBy=multi-user.target

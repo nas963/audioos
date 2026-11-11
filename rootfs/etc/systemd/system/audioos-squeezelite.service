@@ -1,0 +1,20 @@
+[Unit]
+Description=Audio$OS - lokalni plejer (squeezelite -> USB DAC)
+After=audioos-detect.service sound.target network-online.target lyrionmusicserver.service
+Wants=network-online.target
+
+[Service]
+Slice=audio.slice
+User=squeezelite
+Group=audio
+ExecStart=/usr/local/sbin/audioos-squeezelite-run
+Restart=on-failure
+RestartSec=3
+LimitRTPRIO=95
+LimitMEMLOCK=infinity
+Nice=-10
+IOSchedulingClass=realtime
+IOSchedulingPriority=0
+
+[Install]
+WantedBy=multi-user.target

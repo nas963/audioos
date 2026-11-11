@@ -1,0 +1,8 @@
+#!/bin/sh
+echo
+echo "  ==========  Audio\$OS  =========="
+echo "  stanje:        audioos-status"
+echo "  podešavanja:   /etc/audioos/audioos.conf  ->  sudo audioos-apply"
+echo "  ažuriranje:    sudo audioos-update"
+echo "  LMS:           http://$(hostname -I | awk '{print $1}'):9000"
+echo
