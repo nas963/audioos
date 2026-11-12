@@ -40,7 +40,8 @@ check "squeezelite ima RT nit"            r 'for i in $(seq 1 15); do ps -L -o r
 echo "Samba:"
 check "nmbd isključen"                    r '! systemctl is-active --quiet nmbd'
 shares=$(smbclient -N -p 4450 -L //127.0.0.1 2>/dev/null)
-for s in Muzika Svasta playlists; do
+check "folder CD-Rips (squeezeboxserver)"  r 'test "$(stat -c %U /data/CD-Rips)" = squeezeboxserver'
+for s in Muzika Svasta playlists CD-Rips; do
     check "deljenje $s vidljivo"          grep -qw "$s" <<< "$shares"
 done
 echo "audioos samba test" > "$WORK/smbtest.txt"
