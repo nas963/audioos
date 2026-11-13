@@ -29,6 +29,7 @@ qemu-system-x86_64 \
     -enable-kvm -cpu host -smp "$SMP" -m 2048 -machine q35 \
     "${boot[@]}" \
     -drive file=music.img,if=virtio,format=raw \
+    -drive if=none,id=cd1,media=cdrom -device ide-cd,drive=cd1 \
     -netdev user,id=n0,hostfwd=tcp:127.0.0.1:2222-:22,hostfwd=tcp:127.0.0.1:9000-:9000,hostfwd=tcp:127.0.0.1:4450-:445 \
     -device virtio-net-pci,netdev=n0 \
     -audiodev wav,id=snd0,path="$WORK/dac-out.wav",out.mixing-engine=off \

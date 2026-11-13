@@ -28,11 +28,26 @@ profiles/<ime>/             sve specifično za jednu mašinu (disk, mreža, LMS 
   nuc/                      opšti profil za Intel NUC 7. gen i noviji (DHCP, disk sa muzikom
                             automatski) - vidi docs/NUC.md
   vm-test/                  isto kao n100-ns, ali test disk i DHCP (za QEMU)
-scripts/provision.sh        Debian 13 -> Audio$OS: paketi, LMS, servisi (treba internet)
+vendor/audiocd/             CD plugin za Lyrion (kopija, tools/vendor-audiocd.sh)
+scripts/provision.sh        Debian 13 -> Audio$OS: paketi, LMS, CD plugin, servisi (treba internet)
 scripts/configure.sh        primena profila, bez interneta (koristi i instaler)
 build/build-iso.sh          instalacioni ISO
 test/                       test image, VM, automatski testovi
 ```
+
+## CD plugin (AudioCD)
+
+ISO sadrži plugin AudioCD za Lyrion (Play sa diska iz RAM keša, rip u FLAC sa
+cyanrip-om i AccurateRip-om, metapodaci iz MusicBrainz/GnuDB/CD-Text). Rip-ovi idu u
+`CD_RIPS_DIR` (`/data/CD-Rips`, Samba deljenje `CD-Rips`). Plugin se razvija u posebnom
+repozitorijumu; kopija za ISO je u `vendor/audiocd` (verzija u `vendor/audiocd/VERSION`).
+Osvežavanje na poslednji commit plugina, pa novi ISO:
+
+```bash
+bash tools/vendor-audiocd.sh /c/AI/Roon/CD-plugin
+```
+
+Ofset drajva (AccurateRip) se podešava u podešavanjima plugina; za ASUS SDRW-08U7M-U je +6.
 
 ## ISO i instalacija
 

@@ -72,6 +72,17 @@ echo "LMS:"
 check "LMS folderi iz profila"            r "sudo grep -qE \"^ *- '?$LMS_DIR'?\\\$\" /var/lib/squeezeboxserver/prefs/server.prefs"
 for _ in $(seq 1 90); do curl -s -m 3 -o /dev/null http://127.0.0.1:9000/ && break; sleep 2; done
 check "LMS web odgovara"                  curl -sf -m 5 -o /dev/null http://127.0.0.1:9000/
+
+echo "CD plugin (AudioCD):"
+check "plugin instaliran (/data)"         r 'test -f /var/lib/squeezeboxserver/Plugins/AudioCD/install.xml && test "$(stat -c %U /var/lib/squeezeboxserver/Plugins/AudioCD)" = squeezeboxserver'
+check "alati: cyanrip cd-paranoia cd-info eject flac curl" r 'for t in cyanrip cd-paranoia cd-info eject flac curl; do command -v $t || exit 1; done'
+check "squeezeboxserver u grupi cdrom"    r 'id -nG squeezeboxserver | grep -qw cdrom'
+check "udev pravilo, servis, notify"      r 'test -f /etc/udev/rules.d/99-audiocd.rules && test -x /usr/local/lib/audioos/audiocd-notify && systemctl cat audiocd-notify@sr0.service'
+check "CD drajv /dev/cdrom (prazan, QEMU)" r 'test -b /dev/cdrom && test "$(stat -Lc %G /dev/cdrom)" = cdrom'
+check "/run/audiocd (keš za Play)"        r 'test "$(stat -c %U /run/audiocd)" = squeezeboxserver'
+for _ in $(seq 1 30); do rpc "" '["audiocd","status"]' | jq -e '.result' >/dev/null 2>&1 && break; sleep 2; done
+check "plugin učitan (audiocd status)"    bash -c "curl -s -m 10 -d '{\"id\":1,\"method\":\"slim.request\",\"params\":[\"\",[\"audiocd\",\"status\"]]}' http://127.0.0.1:9000/jsonrpc.js | jq -e .result"
+rpc "" '["audiocd","status"]' | head -c 300 | sed 's/^/        /'; echo
 for _ in $(seq 1 60); do
     [ "$(rpc "" '["rescan","?"]' | jq -r .result._rescan)" = 0 ] && \
     [ "$(rpc "" '["info","total","songs","?"]' | jq -r .result._songs)" -ge 1 ] 2>/dev/null && break

@@ -36,6 +36,12 @@ squeezelite
 flac
 lame
 
+# CD plugin (AudioCD): rip, Play sa diska, TOC/CD-Text, izbacivanje
+cyanrip
+cd-paranoia
+libcdio-utils
+eject
+
 # Alati
 python3
 btop

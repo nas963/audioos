@@ -100,6 +100,25 @@ echo 'case ":$PATH:" in *:/usr/local/sbin:*) ;; *) PATH="$PATH:/usr/local/sbin:/
 say "Lyrion Music Server"
 /usr/local/sbin/audioos-update lms
 
+say "CD plugin (AudioCD)"
+# vendor/audiocd: tools/vendor-audiocd.sh. Plugin ide u /var/lib/squeezeboxserver/Plugins
+# (pri instalaciji prelazi na /data, kao i ostali LMS podaci).
+AUDIOCD=$REPO/vendor/audiocd
+PLUGINS=/var/lib/squeezeboxserver/Plugins
+[ -f "$AUDIOCD/AudioCD/install.xml" ] || die "nema $AUDIOCD (pokreni tools/vendor-audiocd.sh)"
+mkdir -p "$PLUGINS"
+rm -rf "$PLUGINS/AudioCD"
+cp -r "$AUDIOCD/AudioCD" "$PLUGINS/AudioCD"
+chown -R squeezeboxserver:nogroup "$PLUGINS"
+find "$PLUGINS/AudioCD" -type d -exec chmod 755 {} +
+find "$PLUGINS/AudioCD" -type f -exec chmod 644 {} +
+install -m 644 "$AUDIOCD/system/99-audiocd.rules" /etc/udev/rules.d/99-audiocd.rules
+install -m 644 "$AUDIOCD/system/audiocd-notify@.service" /etc/systemd/system/audiocd-notify@.service
+install -m 755 "$AUDIOCD/system/audiocd-notify" /usr/local/lib/audioos/audiocd-notify
+install -m 644 "$AUDIOCD/system/tmpfiles-audiocd.conf" /etc/tmpfiles.d/audiocd.conf
+install -m 644 "$AUDIOCD/VERSION" "$SHARE/audiocd.version"
+usermod -aG cdrom squeezeboxserver
+
 say "Servisi"
 # Debianov squeezelite servis zamenjuje audioos-squeezelite.
 systemctl mask squeezelite.service
