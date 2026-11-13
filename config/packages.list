@@ -18,6 +18,7 @@ curl
 ca-certificates
 jq
 locales
+whiptail
 
 # Kernel i firmware (RT kernel, mikrokod, mreža)
 linux-image-rt-amd64
@@ -27,6 +28,7 @@ intel-microcode
 amd64-microcode
 firmware-realtek
 firmware-intel-misc
+firmware-intel-graphics
 
 # Audio
 alsa-utils

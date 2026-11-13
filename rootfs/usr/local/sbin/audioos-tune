@@ -14,9 +14,10 @@ tune_cpu() {
     done
     # Sve ostale (ne-USB-DAC) prekide na jezgra za održavanje.
     if [ -n "${HW_ISO_CPU:-}" ]; then
+        local i mask=0
+        for i in $(cpulist_expand "$HW_HOUSE_CPUS"); do mask=$(( mask | (1 << i) )); done
         echo "$HW_HOUSE_CPUS" > /proc/irq/default_smp_affinity_list 2>/dev/null \
-            || printf '%x' $(( (1 << HW_CPUS) - 1 - (1 << HW_ISO_CPU) )) > /proc/irq/default_smp_affinity 2>/dev/null
-        local i
+            || printf '%x' "$mask" > /proc/irq/default_smp_affinity 2>/dev/null
         for i in /proc/irq/[0-9]*; do
             echo "$HW_HOUSE_CPUS" > "$i/smp_affinity_list" 2>/dev/null
         done

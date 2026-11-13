@@ -9,7 +9,7 @@ need_root
 audioos_load_config
 OFFLINE=no; [ "${1:-}" = --offline ] && OFFLINE=yes
 
-iso=$(resolve_isolate_cpu)
+iso=$(resolve_isolate_cpus)
 house=$(housekeeping_cpus "$iso")
 
 # --- Kernel parametri ---
@@ -21,30 +21,167 @@ fi
 [ "$PMQOS_LATENCY_US" = 0 ] && cmd+=" processor.max_cstate=1 intel_idle.max_cstate=1"
 [ "$READONLY_ROOT" = on ] && cmd+=" audioos.overlay=1" || cmd+=" audioos.overlay=0"
 
+# Fajl se upisuje (stdin) samo ako se sadržaj menja; vraća 0 ako je upisan.
+# Sa read-only root-om svaki nepotreban upis, a pogotovo zamena fajla (ln -sf,
+# systemctl enable/disable), ostavlja pravi root otvoren za pisanje do restarta.
+put() {
+    local f=$1 t
+    t=$(cat)
+    [ -f "$f" ] && [ "$(cat "$f")" = "$t" ] && return 1
+    printf '%s\n' "$t" > "$f"
+}
+svc_enable()  { systemctl is-enabled --quiet "$@" 2>/dev/null || systemctl enable "$@" >/dev/null 2>&1 || true; }
+svc_disable() { local s; for s in "$@"; do
+    ! systemctl is-enabled --quiet "$s" 2>/dev/null || systemctl disable "$s" >/dev/null 2>&1 || true; done; }
+
 gen_files() {
     mkdir -p /etc/audioos
-    echo "$cmd" > /etc/audioos/cmdline
+    echo "$cmd" | put /etc/audioos/cmdline || true
     if [ -d /etc/default/grub.d ] || [ -f /etc/default/grub ]; then
         mkdir -p /etc/default/grub.d
-        echo "GRUB_CMDLINE_LINUX_DEFAULT=\"$cmd\"" > /etc/default/grub.d/audioos.cfg
-        if ! overlay_active && command -v update-grub >/dev/null && [ -f /boot/grub/grub.cfg ]; then
+        if echo "GRUB_CMDLINE_LINUX_DEFAULT=\"$cmd\"" | put /etc/default/grub.d/audioos.cfg \
+            && ! overlay_active && command -v update-grub >/dev/null && [ -f /boot/grub/grub.cfg ]; then
             update-grub 2>/dev/null || log "update-grub nije uspeo"
         fi
     fi
     # Noćni restart
     local dropin=/etc/systemd/system/audioos-nightly-reboot.timer.d
     if [ "$NIGHTLY_REBOOT" = off ]; then
-        rm -rf "$dropin"
-        systemctl disable audioos-nightly-reboot.timer >/dev/null 2>&1 || true
+        if [ -e "$dropin" ]; then rm -rf "$dropin"; fi
+        svc_disable audioos-nightly-reboot.timer
     else
         [[ "$NIGHTLY_REBOOT" =~ ^[0-2][0-9]:[0-5][0-9]$ ]] || die "NIGHTLY_REBOOT mora biti HH:MM ili off"
         mkdir -p "$dropin"
-        printf '[Timer]\nOnCalendar=\nOnCalendar=*-*-* %s:00\n' "$NIGHTLY_REBOOT" > "$dropin/time.conf"
-        systemctl enable audioos-nightly-reboot.timer >/dev/null 2>&1 || true
+        printf '[Timer]\nOnCalendar=\nOnCalendar=*-*-* %s:00\n' "$NIGHTLY_REBOOT" | put "$dropin/time.conf" || true
+        svc_enable audioos-nightly-reboot.timer
     fi
+    gen_system
+    gen_network
+    gen_music
+}
+
+# Ime servera, vremenska zona, Samba. Prazne vrednosti = ostaje kako je instalirano.
+gen_system() {
+    if [ -n "$HOST_NAME" ]; then
+        [[ $HOST_NAME =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$ ]] \
+            || die "HOST_NAME: dozvoljena su slova, brojevi i '-' (do 63 znaka)"
+        echo "$HOST_NAME" | put /etc/hostname || true
+        put /etc/hosts <<EOF || true
+127.0.0.1   localhost
+127.0.1.1   $HOST_NAME
+::1         localhost ip6-localhost ip6-loopback
+EOF
+    fi
+    if [ -n "$TIMEZONE" ]; then
+        if [ -f "/usr/share/zoneinfo/$TIMEZONE" ]; then
+            if [ "$(readlink /etc/localtime)" != "/usr/share/zoneinfo/$TIMEZONE" ]; then
+                ln -sf "/usr/share/zoneinfo/$TIMEZONE" /etc/localtime
+            fi
+            echo "$TIMEZONE" | put /etc/timezone || true
+        else
+            log "TIMEZONE: nepoznata zona '$TIMEZONE' - ostaje $(cat /etc/timezone 2>/dev/null)"
+        fi
+    fi
+    case "$SAMBA" in
+        on)  svc_enable smbd.service; svc_enable wsdd2.service ;;
+        off) svc_disable smbd.service wsdd2.service ;;
+        *)   die "SAMBA mora biti on ili off" ;;
+    esac
+}
+
+# Mreža (žični interfejs). NET_MODE prazno = fajl iz instalacije se ne dira.
+NET_FILE=/etc/systemd/network/20-wired.network
+gen_network() {
+    local ipre='([0-9]{1,3}\.){3}[0-9]{1,3}' dns
+    case "$NET_MODE" in
+        "") return 0 ;;
+        dhcp)
+            put "$NET_FILE" <<'EOF' || true
+# Audio$OS - DHCP (sudo setup -> Mreža)
+[Match]
+Name=en* eth*
+
+[Network]
+DHCP=yes
+
+[DHCPv4]
+UseDomains=yes
+EOF
+            ;;
+        static)
+            [[ $NET_ADDRESS =~ ^$ipre/[0-9]{1,2}$ ]] || die "NET_ADDRESS mora biti adresa/maska, npr. 192.168.1.50/24"
+            [ -z "$NET_GATEWAY" ] || [[ $NET_GATEWAY =~ ^$ipre$ ]] || die "NET_GATEWAY nije ispravna adresa"
+            {
+                echo "# Audio\$OS - statička adresa (sudo setup -> Mreža)"
+                echo "[Match]"
+                echo "Name=en* eth*"
+                echo
+                echo "[Network]"
+                echo "Address=$NET_ADDRESS"
+                if [ -n "$NET_GATEWAY" ]; then echo "Gateway=$NET_GATEWAY"; fi
+                for dns in $NET_DNS; do echo "DNS=$dns"; done
+                echo "LinkLocalAddressing=no"
+                echo "IPv6AcceptRA=no"
+            } | put "$NET_FILE" || true
+            ;;
+        *) die "NET_MODE mora biti dhcp ili static" ;;
+    esac
+}
+
+# Disk sa muzikom: MUSIC_AUTO=yes -> montira ga audioos-music-mount (MUSIC_DEV ili
+# najveći disk), pa se stari unos iz /etc/fstab (profil) uklanja.
+# MUSIC_AUTO=no -> disk je u /etc/fstab (profil, npr. n100-ns).
+gen_music() {
+    local pl dropin=/etc/systemd/system/lyrionmusicserver.service.d deps
+    pl=$(awk '$1 == "playlists" {print $2}' /etc/audioos/persist.list 2>/dev/null || true)
+    pl=${pl:-/srv/playlists}
+    mkdir -p "$MUSIC_DIR" "$dropin"
+    if [ "$MUSIC_AUTO" = yes ]; then
+        if [ -f /etc/fstab ]; then
+            awk -v d="$MUSIC_DIR" -v s="$MUSIC_DEV" \
+                '$0 !~ /^[[:space:]]*#/ && $2 != "/" && $2 != "/data" && $2 != "/boot/efi" \
+                 && ($2 == d || (s != "" && $1 == s)) {next} {print}' /etc/fstab | put /etc/fstab || true
+        fi
+        deps="RequiresMountsFor=$pl
+Wants=audioos-music.service
+After=audioos-music.service"
+    else
+        deps="RequiresMountsFor=$MUSIC_DIR $pl"
+    fi
+    put "$dropin/audioos.conf" <<EOF || true
+[Unit]
+After=audioos-detect.service
+$deps
+
+[Service]
+Nice=5
+IOSchedulingClass=best-effort
+IOSchedulingPriority=6
+Restart=always
+RestartSec=5
+EOF
+}
+
+# Uživo: disk sa muzikom ponovo montiran ako se promenio izbor diska ili folder.
+music_live() {
+    [ "$MUSIC_AUTO" = yes ] || return 0
+    local want="" cur
+    if [ -n "$MUSIC_DEV" ]; then want=$(blkid -t "$MUSIC_DEV" -o device 2>/dev/null | head -1 || true); fi
+    cur=$(findmnt -no SOURCE --mountpoint "$MUSIC_DIR" 2>/dev/null | head -1 || true)
+    if [ -n "$cur" ] && { [ -z "$want" ] || [ "$(readlink -f "$cur")" = "$(readlink -f "$want")" ]; }; then
+        return 0
+    fi
+    echo "Disk sa muzikom: ponovno montiranje na $MUSIC_DIR..."
+    systemctl stop "$LMS_SERVICE" smbd.service 2>/dev/null || true
+    if [ -n "$cur" ]; then umount "$MUSIC_DIR" 2>/dev/null || umount -l "$MUSIC_DIR" || true; fi
+    systemctl restart audioos-music.service || true
+    if [ "$SAMBA" = on ]; then systemctl start smbd.service || true; fi
+    systemctl start "$LMS_SERVICE" || true
 }
 
 old=$(cat /proc/cmdline 2>/dev/null || true)
+old_host=$(cat /etc/hostname 2>/dev/null || true)
+old_net=$(cat "$NET_FILE" 2>/dev/null || true)
 if overlay_active; then
     in_lower /usr/local/sbin/audioos-apply --offline
 fi
@@ -57,7 +194,21 @@ systemctl restart audioos-pmqos.service
 /usr/local/sbin/audioos-detect
 /usr/local/sbin/audioos-tune
 systemctl restart audioos-nightly-reboot.timer 2>/dev/null || true
+if [ -n "$HOST_NAME" ] && [ "$HOST_NAME" != "$old_host" ]; then
+    hostname "$HOST_NAME"
+    if [ "$SAMBA" = on ]; then systemctl try-restart smbd.service wsdd2.service 2>/dev/null || true; fi
+    echo "Ime servera: $HOST_NAME"
+fi
+if [ "$SAMBA" = on ]; then
+    systemctl start smbd.service wsdd2.service 2>/dev/null || true
+else
+    systemctl stop smbd.service wsdd2.service 2>/dev/null || true
+fi
+music_live
 echo "Podešavanja primenjena."
+if [ "$(cat "$NET_FILE" 2>/dev/null)" != "$old_net" ]; then
+    echo "Mreža je promenjena - nova podešavanja važe posle restarta: sudo reboot"
+fi
 missing=""
 for p in $cmd; do [[ " $old " == *" $p "* ]] || missing+=" $p"; done
 if [ -n "$missing" ]; then

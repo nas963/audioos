@@ -9,6 +9,7 @@
 set -euo pipefail
 WORK=${WORK:-/var/tmp/audioos-test}
 BOOT=${BOOT:-kernel}
+SMP=${SMP:-4}   # npr. 4,sockets=1,cores=2,threads=2 = procesor sa Hyper-Threading-om
 cd "$WORK"
 [ -f pid ] && kill -0 "$(cat pid)" 2>/dev/null && { echo "VM već radi (pid $(cat pid))"; exit 0; }
 rm -f dac-out.wav console.log
@@ -25,7 +26,7 @@ else
 fi
 
 qemu-system-x86_64 \
-    -enable-kvm -cpu host -smp 4 -m 2048 -machine q35 \
+    -enable-kvm -cpu host -smp "$SMP" -m 2048 -machine q35 \
     "${boot[@]}" \
     -drive file=music.img,if=virtio,format=raw \
     -netdev user,id=n0,hostfwd=tcp:127.0.0.1:2222-:22,hostfwd=tcp:127.0.0.1:9000-:9000,hostfwd=tcp:127.0.0.1:4450-:445 \

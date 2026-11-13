@@ -5,8 +5,12 @@
 #   3. read-only root: izmene van /data nestaju posle restarta, /data ostaje
 #   4. smoke-test.sh (servisi, Samba, LMS, bit-perfect)
 # Pre toga: make-image.sh (music.img, SSH ključ) i build-iso.sh.
+#   PROFILE=vm-test (podrazumevano)  kao n100-ns: 4 jezgra bez HT-a, disk po labeli
+#   PROFILE=nuc                      opšti NUC profil: 2 jezgra / 4 niti (HT), disk automatski
 set -uo pipefail
 REPO=$(cd "$(dirname "$0")/.." && pwd)
+export PROFILE=${PROFILE:-vm-test}
+if [ "$PROFILE" = nuc ]; then export SMP="4,sockets=1,cores=2,threads=2"; else export SMP=4; fi
 WORK=${WORK:-/var/tmp/audioos-test}
 ISO=${ISO:-$REPO/out/$(cat "$REPO/out/LATEST" 2>/dev/null)}
 [ -f "$ISO" ] || { echo "nema ISO-a ($ISO) - pokreni build/build-iso.sh"; exit 1; }
@@ -25,10 +29,10 @@ bad() { echo "  FAIL  $*"; FAIL=1; }
 check() { local d=$1; shift; if "$@" >/dev/null 2>&1; then ok "$d"; else bad "$d"; fi; }
 wait_ssh() { for _ in $(seq 1 120); do r true 2>/dev/null && return 0; sleep 2; done; return 1; }
 
-echo "ISO: $ISO"
+echo "ISO: $ISO   profil: $PROFILE   CPU: $SMP"
 echo "=== 1. Instalacija ==="
 cat > install.conf <<EOF
-PROFILE=vm-test
+PROFILE=$PROFILE
 DISK=/dev/vda
 AUTO=yes
 POWEROFF=yes
@@ -40,7 +44,7 @@ mcopy -i seed.img install.conf ::install.conf
 rm -f target.img; truncate -s 32G target.img
 cp /usr/share/OVMF/OVMF_VARS_4M.fd efivars.fd
 start=$(date +%s)
-timeout 1200 qemu-system-x86_64 -enable-kvm -cpu host -smp 4 -m 2048 -machine q35 \
+timeout 1200 qemu-system-x86_64 -enable-kvm -cpu host -smp "$SMP" -m 2048 -machine q35 \
     -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
     -drive if=pflash,format=raw,file=efivars.fd \
     -drive file=target.img,if=virtio,format=raw \

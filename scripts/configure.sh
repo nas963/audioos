@@ -48,6 +48,10 @@ echo "${P_NAME:-generic}" > /etc/audioos/profile
 if ! grep -q '^MUSIC_DIR=' /etc/audioos/audioos.conf 2>/dev/null; then
     printf '\n# iz profila %s\nMUSIC_DIR=%s\n' "${P_NAME:-generic}" "$MUSIC_DIR" >> /etc/audioos/audioos.conf
 fi
+# Profil ne zadaje disk sa muzikom: traži se automatski pri svakom bootu (audioos-music-mount).
+if [ -z "$MUSIC_SPEC" ] && ! grep -q '^MUSIC_AUTO=' /etc/audioos/audioos.conf 2>/dev/null; then
+    printf 'MUSIC_AUTO=yes          # najveći ext4/xfs/btrfs/exFAT/NTFS disk koji nije sistemski\n' >> /etc/audioos/audioos.conf
+fi
 # Putanje koje moraju preživeti restart (read-only root): <podfolder na /data> <putanja>
 cat > /etc/audioos/persist.list <<EOF
 lms        /var/lib/squeezeboxserver
@@ -120,19 +124,7 @@ if [ ! -s "$LMS_PREFS/server.prefs" ]; then
     } > "$LMS_PREFS/server.prefs"
 fi
 chown -R squeezeboxserver:nogroup /var/lib/squeezeboxserver 2>/dev/null || true
-mkdir -p /etc/systemd/system/lyrionmusicserver.service.d
-cat > /etc/systemd/system/lyrionmusicserver.service.d/audioos.conf <<EOF
-[Unit]
-After=audioos-detect.service
-RequiresMountsFor=$MUSIC_DIR $PLAYLIST_DIR
-
-[Service]
-Nice=5
-IOSchedulingClass=best-effort
-IOSchedulingPriority=6
-Restart=always
-RestartSec=5
-EOF
+# LMS drop-in (zavisnost od diska sa muzikom) pravi audioos-apply ispod.
 
 testparm -s /etc/samba/smb.conf >/dev/null 2>&1 || die "smb.conf nije ispravan (testparm)"
 /usr/local/sbin/audioos-apply --offline

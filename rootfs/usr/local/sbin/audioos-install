@@ -81,7 +81,7 @@ if [ -z "$PROFILE" ]; then
         desc=$(sed -n '1s/^# *//p' "$SHARE/profiles/$p/profile.env" | sed 's/^Audio\$OS profil: *//' | ascii)
         printf "  %d) %-10s %s\n" "$i" "$p" "$desc"; i=$((i + 1))
     done
-    printf "  %d) %-10s %s\n" "$i" "generic" "bez profila (DHCP, disk sa muzikom se podesava kasnije)"
+    printf "  %d) %-10s %s\n" "$i" "generic" "bez profila (DHCP, disk sa muzikom se trazi automatski)"
     while :; do
         n=$(ask "Izbor [1]: "); n=${n:-1}
         if [ "$n" -ge 1 ] 2>/dev/null && [ "$n" -le ${#PROFILES[@]} ]; then PROFILE=${PROFILES[$((n - 1))]}; break; fi
@@ -93,23 +93,32 @@ echo "  profil: $PROFILE"
 
 # --- Disk ---
 live_disk=$(lsblk -no PKNAME "$(findmnt -no SOURCE $MEDIUM 2>/dev/null)" 2>/dev/null | head -1)
+# Redosled: unutrasnji diskovi bez podataka, unutrasnji sa podacima, pa USB (na NUC-u
+# je USB disk obicno disk sa muzikom) - da podrazumevani izbor [1] bude pravi.
 candidates() {
-    lsblk -dbpno NAME,SIZE,TYPE | while read -r name size type; do
+    lsblk -dbpno NAME,SIZE,TYPE,TRAN | while read -r name size type tran; do
         [ "$type" = disk ] || continue
         [ "$(basename "$name")" = "$live_disk" ] && continue
         [ "$size" -gt "$MAX_DISK_BYTES" ] && continue
         [ "$size" -lt $((24 * 1000 ** 3)) ] && continue
-        echo "$name"
-    done
+        rank=0
+        [ -n "$(lsblk -no FSTYPE "$name" | tr -d '[:space:]')" ] && rank=1
+        [ "$tran" = usb ] && rank=2
+        echo "$rank $name"
+    done | sort -s -k1,1n | cut -d' ' -f2
 }
 if [ -z "$DISK" ]; then
     say "Disk za sistem (bice OBRISAN)"
     echo "  Diskovi veci od 2 TB (muzika) i USB sa kog se instalira se ne prikazuju."
+    echo "  Proveri da nije izabran disk sa muzikom!"
     mapfile -t DISKS < <(candidates)
     [ ${#DISKS[@]} -gt 0 ] || fail "nema odgovarajuceg diska (24 GB - 2 TB)"
     i=1
     for d in "${DISKS[@]}"; do
-        printf "  %d) %-14s %8s  %s\n" "$i" "$d" "$(lsblk -dno SIZE "$d")" "$(lsblk -dno MODEL "$d")"
+        tag=""
+        [ "$(lsblk -dno TRAN "$d" | tr -d ' ')" = usb ] && tag+=" [USB]"
+        [ -n "$(lsblk -no FSTYPE "$d" | tr -d '[:space:]')" ] && tag+=" [IMA PODATKE]"
+        printf "  %d) %-14s %8s  %s%s\n" "$i" "$d" "$(lsblk -dno SIZE "$d")" "$(lsblk -dno MODEL "$d")" "$tag"
         lsblk -no NAME,SIZE,FSTYPE,LABEL "$d" | tail -n +2 | sed 's/^/        /'
         i=$((i + 1))
     done
@@ -235,6 +244,7 @@ if [ "$PROFILE" != generic ]; then
     addr=$(sed -n 's/^P_NET_ADDRESS=//p' "$SHARE/profiles/$PROFILE/profile.env" | cut -d/ -f1)
     [ -n "$addr" ] && echo " Posle restarta: ssh audio@$addr   LMS: http://$addr:9000"
 fi
+[ -z "${addr:-}" ] && echo " Mreza: DHCP - adresu servera (ime 'audioos') nadji u ruteru; LMS je na portu 9000."
 if [ "$AUTO" = yes ]; then
     [ "$POWEROFF" = yes ] && systemctl poweroff || systemctl reboot
 else

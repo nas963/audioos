@@ -26,23 +26,83 @@ audioos_load_config() {
 # AUDIOOS_TARGET_CPUS: pri pravljenju image-a za drugu mašinu (build host != cilj).
 cpu_count() { echo "${AUDIOOS_TARGET_CPUS:-$(nproc --all)}"; }
 
-resolve_isolate_cpu() {
-    local n; n=$(cpu_count)
-    case "$ISOLATE_CPU" in
-        none) echo "" ;;
-        auto) [ "$n" -ge 2 ] && echo $((n - 1)) || echo "" ;;
-        *)    [ "$ISOLATE_CPU" -lt "$n" ] 2>/dev/null && echo "$ISOLATE_CPU" || echo "" ;;
-    esac
+# AUDIOOS_SYSFS: zamena za /sys u testovima topologije (test/topology-test.sh).
+AUDIOOS_SYSFS=${AUDIOOS_SYSFS:-/sys}
+
+# "0-2,5" -> "0 1 2 5"
+cpulist_expand() {
+    local part a b i out=() parts
+    IFS=, read -ra parts <<< "$1"
+    for part in "${parts[@]}"; do
+        [ -n "$part" ] || continue
+        if [[ $part == *-* ]]; then
+            a=${part%-*}; b=${part#*-}
+            for ((i = a; i <= b; i++)); do out+=("$i"); done
+        else
+            out+=("$part")
+        fi
+    done
+    echo "${out[*]}"
 }
 
-# Sva jezgra osim izolovanog, u formatu liste (npr. 0-2).
-housekeeping_cpus() {
-    local iso=$1 n; n=$(cpu_count)
-    if [ -z "$iso" ]; then echo "0-$((n - 1))"; return; fi
-    local out="" i
-    for ((i = 0; i < n; i++)); do [ "$i" -ne "$iso" ] && out+="$i,"; done
-    echo "${out%,}"
+# Topologija se čita iz sysfs-a samo kad sysfs opisuje ciljnu mašinu
+# (ne pri pravljenju image-a na drugom računaru sa AUDIOOS_TARGET_CPUS).
+topo_ok() {
+    local d=$AUDIOOS_SYSFS/devices/system/cpu c=0 x
+    [ -r "$d/cpu0/topology/thread_siblings_list" ] || return 1
+    for x in "$d"/cpu[0-9]*; do [ -d "$x" ] && c=$((c + 1)); done
+    [ "$c" = "$(cpu_count)" ]
 }
+
+# Izbor izolovanog jezgra (postavlja ISO_PRIMARY i ISO_SET):
+#   ISO_PRIMARY  jezgro na kom rade squeezelite i IRQ USB kontrolera DAC-a
+#   ISO_SET      sva izolovana jezgra (lista sa zarezima); sa Hyper-Threading-om i
+#                "par" primarnog jezgra (ISOLATE_SMT=core), da fizičko jezgro bude samo za zvuk
+# auto: poslednje fizičko jezgro; na hibridnim procesorima (Intel 12+ gen: P i E jezgra)
+# poslednje P jezgro. Bar jedno jezgro uvek ostaje za ostatak sistema.
+_isolate_calc() {
+    ISO_PRIMARY=""; ISO_SET=""
+    local n pick sib cands
+    n=$(cpu_count)
+    [ "$n" -ge 2 ] || return 0
+    case "${ISOLATE_CPU:-auto}" in
+        none) return 0 ;;
+        auto)
+            cands=$(seq 0 $((n - 1)))
+            if topo_ok && [ -r "$AUDIOOS_SYSFS/devices/cpu_core/cpus" ]; then
+                cands=$(cpulist_expand "$(cat "$AUDIOOS_SYSFS/devices/cpu_core/cpus")")
+            fi
+            pick=$(printf '%s\n' $cands | sort -n | tail -1)
+            ;;
+        *)
+            [ "$ISOLATE_CPU" -ge 0 ] 2>/dev/null && [ "$ISOLATE_CPU" -lt "$n" ] || return 0
+            pick=$ISOLATE_CPU
+            ;;
+    esac
+    sib=$pick
+    if [ "${ISOLATE_SMT:-core}" = core ] && topo_ok \
+        && [ -r "$AUDIOOS_SYSFS/devices/system/cpu/cpu$pick/topology/thread_siblings_list" ]; then
+        sib=$(cpulist_expand "$(cat "$AUDIOOS_SYSFS/devices/system/cpu/cpu$pick/topology/thread_siblings_list")")
+    fi
+    sib=$(printf '%s\n' $sib | sort -n | tr '\n' ' ')
+    [ "$(wc -w <<< "$sib")" -lt "$n" ] || return 0
+    if [ "${ISOLATE_CPU:-auto}" = auto ]; then ISO_PRIMARY=${sib%% *}; else ISO_PRIMARY=$pick; fi
+    ISO_SET=$(echo $sib | tr ' ' ',')
+}
+resolve_isolate_cpu()  { _isolate_calc; echo "$ISO_PRIMARY"; }
+resolve_isolate_cpus() { _isolate_calc; echo "$ISO_SET"; }
+
+# Sva jezgra osim izolovanih, u formatu liste (npr. 0,1,2).
+housekeeping_cpus() {
+    local iso n hk="" i
+    iso=" $(cpulist_expand "$1") "
+    n=$(cpu_count)
+    for ((i = 0; i < n; i++)); do [[ $iso == *" $i "* ]] || hk+="$i,"; done
+    echo "${hk%,}"
+}
+
+# Normalizovana lista za poređenje ("2-3" i "2,3" -> "2,3").
+cpulist_norm() { cpulist_expand "$1" | tr ' ' ','; }
 
 # Stabilna MAC adresa lokalnog plejera (LMS ga pamti posle restarta).
 player_mac() {

@@ -72,7 +72,7 @@ say "Audio\$OS fajlovi"
 [ -f /etc/audioos/audioos.conf ] && cp -a /etc/audioos/audioos.conf /tmp/audioos.conf.keep
 cp -a "$REPO/rootfs/." /
 [ -f /tmp/audioos.conf.keep ] && mv /tmp/audioos.conf.keep /etc/audioos/audioos.conf
-chmod 755 /usr/local/sbin/audioos-* /etc/update-motd.d/10-audioos \
+chmod 755 /usr/local/sbin/audioos-* /usr/local/sbin/setup /etc/update-motd.d/10-audioos \
     /etc/initramfs-tools/hooks/audioos-overlay /etc/initramfs-tools/scripts/init-bottom/audioos-overlay
 chmod 644 /usr/local/lib/audioos/*
 rm -f /etc/motd
@@ -107,7 +107,7 @@ systemctl mask squeezelite.service
 systemctl disable nmbd.service samba-ad-dc.service 2>/dev/null || true
 systemctl mask nmbd.service samba-ad-dc.service
 systemctl enable systemd-networkd.service ssh.service chrony.service smbd.service wsdd2.service \
-    audioos-pmqos.service audioos-detect.service audioos-tune.service \
+    audioos-pmqos.service audioos-detect.service audioos-tune.service audioos-music.service \
     audioos-squeezelite.service audioos-lms-init.service lyrionmusicserver.service
 systemctl enable systemd-networkd-wait-online.service 2>/dev/null || true
 # Hardverski watchdog: restart ako se sistem zamrzne.

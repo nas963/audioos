@@ -16,7 +16,8 @@ echo
 echo "${b}Sistem${n}"
 row "CPU" "${HW_CPU_MODEL:-?} (${HW_CPUS:-?} jezgra)"
 row "Kernel" "$(uname -r)  RT: ${HW_RT_KERNEL:-?}"
-row "Izolovano jezgro" "${HW_ISO_CPU:-nema}  (kernel: ${HW_KERNEL_ISOLATED:-nije butovan sa isolcpus})"
+row "Izolovano jezgro" "${HW_ISO_CPU:-nema}, izolovano ${HW_ISO_CPUS:-nista}  (kernel: ${HW_KERNEL_ISOLATED:-nije butovan sa isolcpus})"
+row "Topologija" "Hyper-Threading: $( [ "${HW_SMT:-0}" = 1 ] && echo da || echo ne ), P/E jezgra: ${HW_CPU_HYBRID:-no}"
 [ "${HW_CMDLINE_STALE:-no}" = yes ] && row "UPOZORENJE" "kernel parametri ne odgovaraju hardveru: sudo audioos-apply && sudo reboot"
 row "Governor" "$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null || echo n/a)"
 row "PM QoS" "$( [ "$(svc audioos-pmqos)" = active ] && echo "<= ${PMQOS_LATENCY_US} µs" || echo isključen)"
@@ -57,7 +58,7 @@ else
 fi
 echo
 echo "${b}Muzika${n}"
-row "$MUSIC_DIR" "$(findmnt -no SOURCE,FSTYPE "$MUSIC_DIR" 2>/dev/null || echo 'nije montiran')"
+row "$MUSIC_DIR" "$(findmnt -no SOURCE,FSTYPE "$MUSIC_DIR" 2>/dev/null || echo 'nije montiran')$( [ "${MUSIC_AUTO:-no}" = yes ] && echo '  (automatski)')"
 for d in /sys/block/sd*; do
     [ -e "$d" ] && [ "$(cat "$d/queue/rotational")" = 1 ] || continue
     row "/dev/${d##*/}" "$(hdparm -C "/dev/${d##*/}" 2>/dev/null | awk -F': ' '/state/ {print $2}')"

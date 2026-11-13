@@ -14,6 +14,19 @@ r() { "${SSH[@]}" "$@"; }
 rpc() { curl -s -m 10 -H 'Content-Type: application/json' \
           -d "{\"id\":1,\"method\":\"slim.request\",\"params\":[\"$1\",$2]}" http://127.0.0.1:9000/jsonrpc.js; }
 
+# Očekivanja po profilu (PROFILE iz iso-test.sh).
+PROFILE=${PROFILE:-vm-test}
+if [ "$PROFILE" = nuc ]; then
+    # QEMU 2 jezgra / 4 niti: izolovano celo jezgro (CPU 2+3), disk automatski na /music
+    MUSIC=/music; ISO_KERNEL=2-3; SQ_CPU=2
+    SHARES="Muzika CD-Rips"; SMB_SHARE=Muzika; SMB_PATH=Svasta/smbtest.txt; LMS_DIR=/music
+else
+    MUSIC=/mnt/wd16tb; ISO_KERNEL=3; SQ_CPU=3
+    SHARES="Muzika Svasta playlists CD-Rips"; SMB_SHARE=Svasta; SMB_PATH=smbtest.txt; LMS_DIR=/mnt/wd16tb/Muzika/CD
+fi
+SMB_FILE=$MUSIC/Svasta/smbtest.txt
+TRACK="$MUSIC/Muzika/CD/Audio\$OS Test/01 Noise 48k16.flac"
+
 echo "Čekam SSH..."
 for _ in $(seq 1 90); do r true 2>/dev/null && break; sleep 2; done
 r true || { echo "SSH nije dostupan"; tail -30 "$WORK/console.log"; exit 1; }
@@ -21,9 +34,15 @@ r true || { echo "SSH nije dostupan"; tail -30 "$WORK/console.log"; exit 1; }
 echo "Sistem:"
 check "RT kernel (PREEMPT_RT)"            r 'test "$(cat /sys/kernel/realtime)" = 1'
 check "threadirqs i isolcpus na cmdline"  r 'grep -q threadirqs /proc/cmdline && grep -q isolcpus /proc/cmdline'
-check "izolovano jezgro 3"                r 'test "$(cat /sys/devices/system/cpu/isolated)" = 3'
-check "/mnt/wd16tb montiran"              r 'findmnt /mnt/wd16tb'
-check "profil vm-test"                    r 'grep -qx vm-test /etc/audioos/profile'
+check "izolovano jezgro $ISO_KERNEL"     r "test \"\$(cat /sys/devices/system/cpu/isolated)\" = $ISO_KERNEL"
+check "$MUSIC montiran"                   r "findmnt $MUSIC"
+check "profil $PROFILE"                   r "grep -qx $PROFILE /etc/audioos/profile"
+check "setup (meni podešavanja)"          r 'command -v whiptail && sudo setup --list | grep -q "^DSD_MODE " && test "$(sudo setup --get MUSIC_DIR)" = '"$MUSIC"
+if [ "$PROFILE" = nuc ]; then
+    check "disk sa muzikom nađen automatski" r 'grep -q MUSIC_AUTO=yes /etc/audioos/audioos.conf && test "$(findmnt -no LABEL /music)" = audioos-music'
+    check "NUC moduli isključeni (iwlwifi, mei)" r 'grep -q iwlwifi /etc/modprobe.d/audioos-nuc.conf && ! lsmod | grep -q "^mei_me "'
+    check "audioos-status: HT i izolovan par" r 'grep -q "HW_ISO_CPUS=2,3" /run/audioos/hw.env && grep -q HW_SMT=1 /run/audioos/hw.env'
+fi
 check "alati: nano btop mc"               r 'command -v nano && command -v btop && command -v mc'
 check "locale en_US.UTF-8 (bez perl upozorenja)" r 'test -z "$(LANG=en_US.UTF-8 perl -e 1 2>&1)"'
 for s in audioos-detect audioos-tune audioos-pmqos audioos-squeezelite lyrionmusicserver ssh systemd-networkd smbd wsdd2; do
@@ -33,7 +52,7 @@ check "nema neuspelih servisa"            r '! systemctl --failed --no-legend | 
 
 echo "DAC:"
 check "USB DAC detektovan"                r 'grep -q DAC_PRESENT=yes /run/audioos/dac.env'
-check "squeezelite na izolovanom jezgru"  r 'test "$(taskset -pc $(systemctl show -p MainPID --value audioos-squeezelite) | awk -F": " "{print \$2}")" = 3'
+check "squeezelite na izolovanom jezgru"  r 'test "$(taskset -pc $(systemctl show -p MainPID --value audioos-squeezelite) | awk -F": " "{print \$2}")" = '"$SQ_CPU"
 # Izlazna nit nastaje tek kad se plejer poveže sa LMS-om - čekaj do 30 s.
 check "squeezelite ima RT nit"            r 'for i in $(seq 1 15); do ps -L -o rtprio= -p $(systemctl show -p MainPID --value audioos-squeezelite) | grep -qE "[0-9]" && exit 0; sleep 2; done; exit 1'
 
@@ -41,16 +60,16 @@ echo "Samba:"
 check "nmbd isključen"                    r '! systemctl is-active --quiet nmbd'
 shares=$(smbclient -N -p 4450 -L //127.0.0.1 2>/dev/null)
 check "folder CD-Rips (squeezeboxserver)"  r 'test "$(stat -c %U /data/CD-Rips)" = squeezeboxserver'
-for s in Muzika Svasta playlists CD-Rips; do
+for s in $SHARES; do
     check "deljenje $s vidljivo"          grep -qw "$s" <<< "$shares"
 done
 echo "audioos samba test" > "$WORK/smbtest.txt"
-check "guest upis u Svasta"               smbclient -N -p 4450 //127.0.0.1/Svasta -c "put $WORK/smbtest.txt smbtest.txt"
-check "fajl na disku (nobody)"            r 'test "$(stat -c %U /mnt/wd16tb/Svasta/smbtest.txt)" = nobody'
+check "guest upis u $SMB_SHARE"           smbclient -N -p 4450 "//127.0.0.1/$SMB_SHARE" -c "put $WORK/smbtest.txt $SMB_PATH"
+check "fajl na disku (nobody)"            r "test \"\$(stat -c %U '$SMB_FILE')\" = nobody"
 check "smbd na niskom prioritetu"         r 'test "$(ps -o ni= -C smbd | head -1 | tr -d " ")" = 10'
 
 echo "LMS:"
-check "LMS folderi iz profila"            r 'sudo grep -q "/mnt/wd16tb/Muzika/CD" /var/lib/squeezeboxserver/prefs/server.prefs'
+check "LMS folderi iz profila"            r "sudo grep -qE \"^ *- '?$LMS_DIR'?\\\$\" /var/lib/squeezeboxserver/prefs/server.prefs"
 for _ in $(seq 1 90); do curl -s -m 3 -o /dev/null http://127.0.0.1:9000/ && break; sleep 2; done
 check "LMS web odgovara"                  curl -sf -m 5 -o /dev/null http://127.0.0.1:9000/
 for _ in $(seq 1 60); do
@@ -70,7 +89,7 @@ sleep 5
 check "fiksna jačina 100% (bit-perfect)"  test "$(rpc "$mac" '["playerpref","digitalVolumeControl","?"]' | jq -r .result._p2)" = 0
 
 echo "Reprodukcija:"
-rpc "$mac" '["playlist","play","/mnt/wd16tb/Muzika/CD/Audio$OS Test/01 Noise 48k16.flac"]' >/dev/null
+rpc "$mac" "[\"playlist\",\"play\",\"$TRACK\"]" >/dev/null
 sleep 3
 check "plejer svira"                      test "$(rpc "$mac" '["mode","?"]' | jq -r .result._mode)" = play
 r 'cat /proc/asound/card*/pcm0p/sub0/hw_params' | sed 's/^/        /'

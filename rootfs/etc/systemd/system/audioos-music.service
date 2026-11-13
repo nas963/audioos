@@ -1,0 +1,12 @@
+[Unit]
+Description=Audio$OS - disk sa muzikom (automatski)
+After=local-fs.target systemd-udevd.service
+Before=lyrionmusicserver.service smbd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/audioos-music-mount
+TimeoutStartSec=60
+
+[Install]
+WantedBy=multi-user.target

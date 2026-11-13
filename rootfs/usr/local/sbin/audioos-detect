@@ -5,8 +5,9 @@ set -u
 audioos_load_config
 mkdir -p "$AUDIOOS_RUN"
 
-iso=$(resolve_isolate_cpu)
-house=$(housekeeping_cpus "$iso")
+_isolate_calc
+iso=$ISO_PRIMARY isoset=$ISO_SET
+house=$(housekeeping_cpus "$isoset")
 
 # Da li je kernel butovan sa izolacijom (bez nje pinovanje i dalje radi, ali scheduler
 # može da stavi i druge procese na to jezgro).
@@ -20,13 +21,16 @@ for d in /dev/sr[0-9]*; do [ -b "$d" ] && { cd_dev=$d; break; }; done
 {
     echo "HW_CPUS=$(cpu_count)"
     echo "HW_ISO_CPU=$iso"
+    echo "HW_ISO_CPUS=$isoset"
     echo "HW_HOUSE_CPUS=$house"
+    if [ -r /sys/devices/cpu_core/cpus ]; then echo "HW_CPU_HYBRID=yes"; else echo "HW_CPU_HYBRID=no"; fi
+    echo "HW_SMT=$(cat /sys/devices/system/cpu/smt/active 2>/dev/null || echo 0)"
     echo "HW_KERNEL_ISOLATED=$kiso"
     if [ "$(cat /sys/kernel/realtime 2>/dev/null)" = 1 ]; then echo "HW_RT_KERNEL=yes"; else echo "HW_RT_KERNEL=no"; fi
     echo "HW_NET_IF=$net"
     echo "HW_CD_DEV=$cd_dev"
     # Kernel butovan sa izolacijom drugog jezgra (npr. posle promene ploče)?
-    if [ "$kiso" != "$iso" ]; then echo "HW_CMDLINE_STALE=yes"; else echo "HW_CMDLINE_STALE=no"; fi
+    if [ "$(cpulist_norm "$kiso")" != "$(cpulist_norm "$isoset")" ]; then echo "HW_CMDLINE_STALE=yes"; else echo "HW_CMDLINE_STALE=no"; fi
     echo "HW_CPU_MODEL='$(awk -F': ' '/model name/ {print $2; exit}' /proc/cpuinfo)'"
 } > "$AUDIOOS_RUN/hw.env.tmp" && mv "$AUDIOOS_RUN/hw.env.tmp" "$AUDIOOS_RUN/hw.env"
 

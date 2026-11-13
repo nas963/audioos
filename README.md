@@ -25,6 +25,8 @@ rootfs/                     fajlovi koji se kopiraju u sistem (/etc, /usr/local)
   usr/local/lib/audioos/    defaults.conf + zajedničke funkcije
 profiles/<ime>/             sve specifično za jednu mašinu (disk, mreža, LMS folderi, Samba)
   n100-ns/                  kućni server: WD 16 TB na /mnt/wd16tb, 192.168.1.201, Samba deljenja
+  nuc/                      opšti profil za Intel NUC 7. gen i noviji (DHCP, disk sa muzikom
+                            automatski) - vidi docs/NUC.md
   vm-test/                  isto kao n100-ns, ali test disk i DHCP (za QEMU)
 scripts/provision.sh        Debian 13 -> Audio$OS: paketi, LMS, servisi (treba internet)
 scripts/configure.sh        primena profila, bez interneta (koristi i instaler)
@@ -44,12 +46,21 @@ Rezultat: `out/audioos-<datum>-<verzija>.iso`. Na USB se upisuje sa Rufus-om (DD
 ili balenaEtcher-om. U BIOS-u: UEFI boot sa USB-a.
 
 Instaler (na ekranu, tastatura):
-1. profil mašine (`n100-ns` za kućni server),
-2. disk za sistem – diskovi veći od 2 TB (muzika) se **ne prikazuju**, a izbor se
-   potvrđuje kucanjem imena diska,
+1. profil mašine: `n100-ns` za kućni server, `nuc` za Intel NUC
+   ([docs/NUC.md](docs/NUC.md)) ili `generic`,
+2. disk za sistem – diskovi veći od 2 TB (muzika) se **ne prikazuju**, USB diskovi i
+   diskovi sa podacima su označeni i na kraju liste, a izbor se potvrđuje kucanjem
+   imena diska,
 3. lozinka za korisnika `audio` (prazno = samo SSH ključ).
 
 Raspored diska: EFI 512 MB | root 16 GB | `/data` (ostatak). Disk sa muzikom se ne dira.
+
+Disk sa muzikom: profil ga zadaje (`n100-ns`: UUID na `/mnt/wd16tb`), ili se traži
+automatski (`nuc`, `generic`): najveći ext4/xfs/btrfs/exFAT/NTFS disk koji nije
+sistemski, na `/music`, i kad se uključi posle boota (`MUSIC_AUTO`, `MUSIC_DEV`).
+
+Izolovano jezgro (`ISOLATE_CPU=auto`): poslednje fizičko jezgro. Sa Hyper-Threading-om se
+izoluje i par te niti (`ISOLATE_SMT=core`), a na procesorima sa P i E jezgrima bira se P jezgro.
 
 ### Read-only root
 
@@ -59,7 +70,7 @@ na `/data`: LMS (baza, podešavanja, plugin-i), `/etc/audioos`, `/home`, plejlis
 
 | Potrebno | Kako |
 |---|---|
-| promena Audio$OS podešavanja | `nano /etc/audioos/audioos.conf` → `sudo audioos-apply` (trajno) |
+| promena Audio$OS podešavanja | `setup` (meni), ili `nano /etc/audioos/audioos.conf` → `sudo audioos-apply` (trajno) |
 | trajna izmena sistema (npr. smb.conf) | `sudo audioos-rw` → izmeni → `exit` → `sudo reboot` |
 | ažuriranje | `sudo audioos-update` → `sudo reboot` |
 | isključiti read-only | `READONLY_ROOT=off` u audioos.conf → `sudo audioos-apply` → restart |
@@ -68,6 +79,7 @@ na `/data`: LMS (baza, podešavanja, plugin-i), `/etc/audioos`, `/home`, plejlis
 
 | Komanda | Šta radi |
 |---|---|
+| `setup` | sva podešavanja u meniju (vidi ispod) |
 | `audioos-status [--latency]` | stanje sistema, DAC-a, LMS-a; opciono merenje latencije |
 | `sudo audioos-apply` | primeni `/etc/audioos/audioos.conf` |
 | `sudo audioos-update [system\|lms\|kernel] [--check]` | ažuriranje |
@@ -75,6 +87,36 @@ na `/data`: LMS (baza, podešavanja, plugin-i), `/etc/audioos`, `/home`, plejlis
 | `sudo audioos-rw [komanda]` | trajne izmene sistema dok je root read-only |
 
 Sva podešavanja i njihove podrazumevane vrednosti: `/usr/local/lib/audioos/defaults.conf`.
+
+### setup – podešavanja u meniju
+
+`setup` (preko SSH-a ili na ekranu NUC-a; sam traži sudo) menja sve što je ugrađeno u ISO
+ili uneto pri instalaciji – i ono što je u profilu `nuc` ostalo prazno:
+
+| Meni | Podešavanja |
+|---|---|
+| Plejer i DAC | ime plejera, DAC (lista priključenih kartica), DSD, frekvencije, upsampling, baferi, RT prioritet |
+| Procesor i latencija | izolovano jezgro (lista jezgara), Hyper-Threading par, governor, C-stanja, IRQ prioritet, zaštite |
+| Muzika i diskovi | folder i disk sa muzikom (lista diskova), HDD spavanje, CD rip-ovi, LMS biblioteka |
+| Mreža i deljenje | ime servera, DHCP / statička adresa, Samba uključena, uređivanje smb.conf |
+| Sistem i održavanje | read-only root, noćni restart, vremenska zona, LMS kanal i verzija |
+| Korisnik i pristup | lozinka, SSH ključevi, prijava samo ključem |
+
+Izmene se prikazuju kao `[* nesačuvano]`, a upisuju se tek na **Primeni izmene**: u
+`/etc/audioos/audioos.conf` (na `/data`, trajno), pa `audioos-apply`. Sa read-only root-om
+se sistemski fajlovi (hostname, mreža, fstab, smb.conf, lozinka) upisuju i u pravi root, pa
+važe posle restarta. Kad promena traži restart (kernel parametri, mreža), setup to pita.
+Vrednost jednaka podrazumevanoj briše red iz audioos.conf. Promena foldera sa muzikom
+nudi da se putanja prepravi i u Samba deljenjima i LMS biblioteci.
+
+Bez menija (skripte):
+
+```bash
+sudo setup --list
+```
+```bash
+sudo setup --set DSD_MODE=dop NIGHTLY_REBOOT=off --apply
+```
 
 ## Test u VM-u (WSL2 Debian, root)
 
@@ -94,6 +136,18 @@ root kroz restart i pokreće smoke test:
 
 ```bash
 wsl -d Debian -u root -- bash /mnt/c/AI/AudioOS/test/iso-test.sh
+```
+
+Isto za NUC profil: VM sa 2 jezgra / 4 niti (Hyper-Threading), disk sa muzikom automatski:
+
+```bash
+wsl -d Debian -u root -- env PROFILE=nuc bash /mnt/c/AI/AudioOS/test/iso-test.sh
+```
+
+Izbor izolovanog jezgra za N100, NUC 7/8/12 (P/E jezgra) i druge, bez VM-a:
+
+```bash
+wsl -d Debian -u root -- bash /mnt/c/AI/AudioOS/test/topology-test.sh
 ```
 
 VM ima emulirani USB DAC (48 kHz/16 bit); test pušta FLAC kroz LMS i squeezelite i

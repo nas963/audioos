@@ -2,7 +2,7 @@
 echo
 echo "  ==========  Audio\$OS  =========="
 echo "  stanje:        audioos-status"
-echo "  podešavanja:   /etc/audioos/audioos.conf  ->  sudo audioos-apply"
+echo "  podešavanja:   setup   (meni; ili /etc/audioos/audioos.conf -> sudo audioos-apply)"
 echo "  ažuriranje:    sudo audioos-update"
 if findmnt -n /media/root-ro >/dev/null 2>&1; then
 echo "  root je samo za čitanje - trajne izmene sistema: sudo audioos-rw"

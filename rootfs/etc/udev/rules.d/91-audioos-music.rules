@@ -1,0 +1,4 @@
+# Audio$OS - disk sa muzikom uključen/isključen posle boota (MUSIC_AUTO=yes).
+# Montiranje radi servis (udev ne sme da montira).
+ACTION=="add|remove", SUBSYSTEM=="block", ENV{ID_FS_TYPE}=="ext4|ext3|xfs|btrfs|exfat|ntfs", \
+    RUN+="/usr/bin/systemctl --no-block restart audioos-music.service"

@@ -1,0 +1,78 @@
+#!/bin/bash
+# Audio$OS - automatsko montiranje diska sa muzikom na $MUSIC_DIR (MUSIC_AUTO=yes,
+# kad profil ne zadaje disk). Pokreće ga audioos-music.service pri bootu i udev kad
+# se disk uključi ili isključi.
+#   Bira najveću particiju sa ext4/ext3/xfs/btrfs/exfat/ntfs koja nije na sistemskom disku.
+#   exFAT/NTFS se montiraju kao nobody (svi mogu da pišu, kao Samba guest).
+#   Ručni izbor: MUSIC_DEV=UUID=... ili LABEL=... u /etc/audioos/audioos.conf.
+set -u
+. /usr/local/lib/audioos/common.sh
+audioos_load_config
+[ "${MUSIC_AUTO:-no}" = yes ] || exit 0
+mkdir -p "$MUSIC_DIR" "$AUDIOOS_RUN"
+
+# Disk je izvađen, a mount je ostao: skloni ga.
+if mountpoint -q "$MUSIC_DIR"; then
+    src=$(findmnt -no SOURCE "$MUSIC_DIR")
+    if [ -b "$src" ]; then exit 0; fi
+    log "disk sa muzikom ($src) više ne postoji - odmontiravam $MUSIC_DIR"
+    umount -l "$MUSIC_DIR"
+    rm -f "$AUDIOOS_RUN/music.env"
+fi
+
+# Diskovi sistema (root, /data, EFI, live medij) se preskaču.
+sys_disks=" "
+for m in / /data /boot/efi "$AUDIOOS_LOWER" /run/live/medium; do
+    s=$(findmnt -no SOURCE "$m" 2>/dev/null) || continue
+    [ -b "$s" ] || continue
+    pk=$(lsblk -no PKNAME "$s" 2>/dev/null | head -1)
+    sys_disks+="${pk:-$(basename "$s")} "
+done
+
+pick() {
+    if [ -n "${MUSIC_DEV:-}" ]; then
+        local d; d=$(blkid -t "$MUSIC_DEV" -o device 2>/dev/null | head -1)
+        [ -n "$d" ] && printf '%s\t%s\n' "$d" "$(blkid -s TYPE -o value "$d")"
+        return
+    fi
+    lsblk -bJpo NAME,SIZE,FSTYPE,PKNAME,LABEL,TYPE 2>/dev/null | jq -r '
+        [.. | objects | select(.type == "part" or .type == "disk")
+            | select(.fstype as $f | ["ext4","ext3","xfs","btrfs","exfat","ntfs"] | index($f))
+            | select((.label // "") | test("^(audioos-root|audioos-data|AUDIOOS-EFI|AUDIOOS-CFG|AUDIOOS)$") | not)
+            | {name, size: (.size | tonumber), fstype, disk: ((.pkname // .name) | sub("^/dev/"; ""))}]
+        | .[] | "\(.name)\t\(.fstype)\t\(.disk)\t\(.size)"' \
+    | while IFS=$'\t' read -r name fs disk size; do
+        [[ $sys_disks == *" $disk "* ]] && continue
+        printf '%s\t%s\t%s\n' "$size" "$name" "$fs"
+    done | sort -rn | head -1 | cut -f2-
+}
+
+# USB diskovima treba par sekundi posle boota.
+dev=""
+for _ in $(seq 1 15); do
+    IFS=$'\t' read -r dev fs < <(pick) || true
+    [ -n "$dev" ] && break
+    [ "${1:-}" = --now ] && break
+    sleep 1
+done
+[ -n "$dev" ] || { log "disk sa muzikom nije pronađen (MUSIC_AUTO)"; exit 0; }
+
+case "$fs" in
+    exfat) opts=(-t exfat -o noatime,uid=65534,gid=65534,umask=000) ;;
+    ntfs)  opts=(-t ntfs3 -o noatime,uid=65534,gid=65534,umask=000) ;;
+    *)     opts=(-o noatime) ;;
+esac
+if ! mount "${opts[@]}" "$dev" "$MUSIC_DIR"; then
+    # NTFS koji Windows nije uredno zatvorio ntfs3 ne otvara za pisanje - bar za čitanje.
+    [ "$fs" = ntfs ] && mount -t ntfs3 -o ro,noatime,uid=65534,gid=65534,umask=000 "$dev" "$MUSIC_DIR" \
+        && log "NTFS montiran samo za čitanje (u Windows-u pokreni chkdsk)" \
+        || { log "montiranje $dev ($fs) nije uspelo"; exit 0; }
+fi
+log "disk sa muzikom: $dev ($fs) -> $MUSIC_DIR"
+printf 'MUSIC_DEV_FOUND=%s\nMUSIC_FS=%s\n' "$dev" "$fs" > "$AUDIOOS_RUN/music.env"
+
+# Disk uključen posle starta LMS-a: neka LMS ponovo pregleda biblioteku.
+if systemctl is-active --quiet "$LMS_SERVICE" && lms_up; then
+    lms_rpc "" '["rescan"]' >/dev/null
+fi
+exit 0
