@@ -1,0 +1,4 @@
+commit=ffd0ac5
+date=2026-11-14
+subject=Release zip carries build time, so LMS reloads changed strings (0.2.1)
+plugin_version=0.2.1

@@ -98,6 +98,12 @@ check "/run/audiocd (keš za Play)"        r 'test "$(stat -c %U /run/audiocd)" 
 for _ in $(seq 1 30); do rpc "" '["audiocd","status"]' | jq -e '.result' >/dev/null 2>&1 && break; sleep 2; done
 check "plugin učitan (audiocd status)"    bash -c "curl -s -m 10 -d '{\"id\":1,\"method\":\"slim.request\",\"params\":[\"\",[\"audiocd\",\"status\"]]}' http://127.0.0.1:9000/jsonrpc.js | jq -e .result"
 rpc "" '["audiocd","status"]' | head -c 300 | sed 's/^/        /'; echo
+
+echo "Cast plugin (CastNowPlaying):"
+check "plugin instaliran (/data)"         r 'test -f /var/lib/squeezeboxserver/Plugins/CastNowPlaying/install.xml && test "$(stat -c %U /var/lib/squeezeboxserver/Plugins/CastNowPlaying)" = squeezeboxserver'
+check "IO::Socket::SSL za Cast"           r 'perl -MIO::Socket::SSL -e 1'
+check "plugin učitan (settings stranica)" curl -sf -m 10 -o /dev/null http://127.0.0.1:9000/plugins/CastNowPlaying/settings/basic.html
+check "mDNS: LMS drži UDP 5353"           r 'sudo ss -ulpn "sport = :5353" | grep -q squeezebox'
 for _ in $(seq 1 60); do
     [ "$(rpc "" '["rescan","?"]' | jq -r .result._rescan)" = 0 ] && \
     [ "$(rpc "" '["info","total","songs","?"]' | jq -r .result._songs)" -ge 1 ] 2>/dev/null && break

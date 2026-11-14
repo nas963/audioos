@@ -31,7 +31,8 @@ profiles/<ime>/             sve specifično za jednu mašinu (disk, mreža, LMS 
                             diska - vidi docs/VMWARE.md
   vm-test/                  isto kao n100-ns, ali test disk i DHCP (za QEMU)
 vendor/audiocd/             CD plugin za Lyrion (kopija, tools/vendor-audiocd.sh)
-scripts/provision.sh        Debian 13 -> Audio$OS: paketi, LMS, CD plugin, servisi (treba internet)
+vendor/castnowplaying/      Cast plugin za Lyrion (kopija, tools/vendor-castnowplaying.sh)
+scripts/provision.sh        Debian 13 -> Audio$OS: paketi, LMS, CD i Cast plugin, servisi (treba internet)
 scripts/configure.sh        primena profila, bez interneta (koristi i instaler)
 build/build-iso.sh          instalacioni ISO
 test/                       test image, VM, automatski testovi
@@ -50,6 +51,22 @@ bash tools/vendor-audiocd.sh /c/AI/Roon/CD-plugin
 ```
 
 Ofset drajva (AccurateRip) se podešava u podešavanjima plugina; za ASUS SDRW-08U7M-U je +6.
+
+## Cast plugin (CastNowPlaying)
+
+ISO sadrži plugin Cast Now Playing: ekran sa pesmom koja svira (omot, naslov, izvođač, album,
+napredak) na Chromecast / Google Cast televizorima i boksovima. Ekrani se uključuju u
+podešavanjima plugina, a u Material-u preko stavke „Cast screen on/off" u meniju plejera.
+Plugin se razvija u posebnom repozitorijumu (nas963/lyrion-cast-nowplaying); kopija za ISO je u
+`vendor/castnowplaying` (verzija u `vendor/castnowplaying/VERSION`). Osvežavanje na poslednje
+izdanje plugina, pa novi ISO:
+
+```bash
+bash tools/vendor-castnowplaying.sh /c/AI/Roon/Cast-plugin
+```
+
+Novije verzije mogu i bez novog ISO-a: u LMS-u Settings > Plugins > Additional repositories
+dodati `https://nas963.github.io/lyrion-cast-nowplaying/repo.xml`.
 
 ## Dva DAC-a
 

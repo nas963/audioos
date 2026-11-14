@@ -119,6 +119,19 @@ install -m 644 "$AUDIOCD/system/tmpfiles-audiocd.conf" /etc/tmpfiles.d/audiocd.c
 install -m 644 "$AUDIOCD/VERSION" "$SHARE/audiocd.version"
 usermod -aG cdrom squeezeboxserver
 
+say "Cast plugin (CastNowPlaying)"
+# vendor/castnowplaying: tools/vendor-castnowplaying.sh. Čist Perl (mDNS na 5353, Cast preko
+# IO::Socket::SSL iz zavisnosti LMS paketa), bez sistemskih fajlova. Novije verzije stižu preko
+# LMS repozitorijuma u cache/InstalledPlugins, koji ima prednost nad ovom kopijom.
+CASTNP=$REPO/vendor/castnowplaying
+[ -f "$CASTNP/CastNowPlaying/install.xml" ] || die "nema $CASTNP (pokreni tools/vendor-castnowplaying.sh)"
+rm -rf "$PLUGINS/CastNowPlaying"
+cp -r "$CASTNP/CastNowPlaying" "$PLUGINS/CastNowPlaying"
+chown -R squeezeboxserver:nogroup "$PLUGINS/CastNowPlaying"
+find "$PLUGINS/CastNowPlaying" -type d -exec chmod 755 {} +
+find "$PLUGINS/CastNowPlaying" -type f -exec chmod 644 {} +
+install -m 644 "$CASTNP/VERSION" "$SHARE/castnowplaying.version"
+
 say "Servisi"
 # Debianov squeezelite servis zamenjuje audioos-squeezelite.
 systemctl mask squeezelite.service
