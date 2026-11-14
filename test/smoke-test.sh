@@ -128,6 +128,14 @@ rpc "" '["players",0,99]' | jq -e --arg m "$mac2" '.result.players_loop[]? | sel
 for _ in $(seq 1 30); do [ "$(rpc "$mac2" '["playerpref","digitalVolumeControl","?"]' | jq -r .result._p2)" = 0 ] && break; sleep 2; done
 check "plejer 2: fiksna jačina 100%"      test "$(rpc "$mac2" '["playerpref","digitalVolumeControl","?"]' | jq -r .result._p2)" = 0
 
+# Plejer 1 se restartuje kad se uključi drugi DAC (bafer se deli na dva plejera) -
+# sačekaj da se ponovo javi LMS-u.
+for _ in $(seq 1 30); do
+    rpc "" '["players",0,99]' | jq -e --arg m "$mac" '.result.players_loop[]? | select(.playerid==$m and .connected==1)' >/dev/null && break
+    sleep 2
+done
+sleep 5
+
 echo "Reprodukcija (oba plejera):"
 rpc "$mac" "[\"playlist\",\"play\",\"$TRACK\"]" >/dev/null
 rpc "$mac2" "[\"playlist\",\"play\",\"$TRACK\"]" >/dev/null
