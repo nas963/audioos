@@ -131,12 +131,13 @@ EOF
 # Disk sa muzikom: MUSIC_AUTO=yes -> montira ga audioos-music-mount (MUSIC_DEV ili
 # najveći disk), pa se stari unos iz /etc/fstab (profil) uklanja.
 # MUSIC_AUTO=no -> disk je u /etc/fstab (profil, npr. n100-ns).
+# MUSIC_SHARE -> mrežni folder umesto diska (montira ga audioos-music-mount), kao MUSIC_AUTO=yes.
 gen_music() {
     local pl dropin=/etc/systemd/system/lyrionmusicserver.service.d deps
     pl=$(awk '$1 == "playlists" {print $2}' /etc/audioos/persist.list 2>/dev/null || true)
     pl=${pl:-/srv/playlists}
     mkdir -p "$MUSIC_DIR" "$dropin"
-    if [ "$MUSIC_AUTO" = yes ]; then
+    if [ "$MUSIC_AUTO" = yes ] || [ -n "$MUSIC_SHARE" ]; then
         if [ -f /etc/fstab ]; then
             awk -v d="$MUSIC_DIR" -v s="$MUSIC_DEV" \
                 '$0 !~ /^[[:space:]]*#/ && $2 != "/" && $2 != "/data" && $2 != "/boot/efi" \
@@ -162,19 +163,32 @@ RestartSec=5
 EOF
 }
 
-# Uživo: disk sa muzikom ponovo montiran ako se promenio izbor diska ili folder.
+# Uživo: muzika ponovo montirana ako se promenio izbor diska, mrežni folder ili folder.
 music_live() {
-    [ "$MUSIC_AUTO" = yes ] || return 0
+    [ "$MUSIC_AUTO" = yes ] || [ -n "$MUSIC_SHARE" ] || return 0
     local want="" cur
-    if [ -n "$MUSIC_DEV" ]; then want=$(blkid -t "$MUSIC_DEV" -o device 2>/dev/null | head -1 || true); fi
     cur=$(findmnt -no SOURCE --mountpoint "$MUSIC_DIR" 2>/dev/null | head -1 || true)
-    if [ -n "$cur" ] && { [ -z "$want" ] || [ "$(readlink -f "$cur")" = "$(readlink -f "$want")" ]; }; then
-        return 0
+    if [ -n "$MUSIC_SHARE" ]; then
+        [ "$cur" = "$MUSIC_SHARE" ] && return 0
+        echo "Mrežni folder sa muzikom: montiranje $MUSIC_SHARE na $MUSIC_DIR..."
+    else
+        if [ -n "$MUSIC_DEV" ]; then want=$(blkid -t "$MUSIC_DEV" -o device 2>/dev/null | head -1 || true); fi
+        if [ -b "$cur" ] && { [ -z "$want" ] || [ "$(readlink -f "$cur")" = "$(readlink -f "$want")" ]; }; then
+            return 0
+        fi
+        echo "Disk sa muzikom: ponovno montiranje na $MUSIC_DIR..."
     fi
-    echo "Disk sa muzikom: ponovno montiranje na $MUSIC_DIR..."
     systemctl stop "$LMS_SERVICE" smbd.service 2>/dev/null || true
     if [ -n "$cur" ]; then umount "$MUSIC_DIR" 2>/dev/null || umount -l "$MUSIC_DIR" || true; fi
-    systemctl restart audioos-music.service || true
+    if [ -n "$MUSIC_SHARE" ]; then
+        # Samba radi i dok se montira (mrežni folder može biti i na ovom serveru).
+        if [ "$SAMBA" = on ]; then systemctl start smbd.service || true; fi
+        /usr/local/sbin/audioos-music-mount --now 2>&1 | sed "s/^audioos: /  /" || true
+        [ "$(findmnt -no SOURCE --mountpoint "$MUSIC_DIR" 2>/dev/null | head -1)" = "$MUSIC_SHARE" ] \
+            || echo "Mrežni folder NIJE montiran - proveri adresu, korisnika i lozinku (setup)."
+    else
+        systemctl restart audioos-music.service || true
+    fi
     if [ "$SAMBA" = on ]; then systemctl start smbd.service || true; fi
     systemctl start "$LMS_SERVICE" || true
 }

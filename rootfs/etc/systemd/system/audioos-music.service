@@ -6,7 +6,7 @@ Before=lyrionmusicserver.service smbd.service
 [Service]
 Type=oneshot
 ExecStart=/usr/local/sbin/audioos-music-mount
-TimeoutStartSec=60
+TimeoutStartSec=120
 
 [Install]
 WantedBy=multi-user.target

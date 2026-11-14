@@ -16,7 +16,11 @@ rpc() { curl -s -m 10 -H 'Content-Type: application/json' \
 
 # Očekivanja po profilu (PROFILE iz iso-test.sh).
 PROFILE=${PROFILE:-vm-test}
-if [ "$PROFILE" = nuc ]; then
+if [ "$PROFILE" = vmware ]; then
+    # 4 jezgra bez HT-a, disk automatski na /music (kao nuc), mrežni folder na kraju
+    MUSIC=/music; ISO_KERNEL=3; SQ_CPU=3
+    SHARES="Muzika CD-Rips"; SMB_SHARE=Muzika; SMB_PATH=Svasta/smbtest.txt; LMS_DIR=/music
+elif [ "$PROFILE" = nuc ]; then
     # QEMU 2 jezgra / 4 niti: izolovano celo jezgro (CPU 2+3), disk automatski na /music
     MUSIC=/music; ISO_KERNEL=2-3; SQ_CPU=2
     SHARES="Muzika CD-Rips"; SMB_SHARE=Muzika; SMB_PATH=Svasta/smbtest.txt; LMS_DIR=/music
@@ -42,6 +46,11 @@ if [ "$PROFILE" = nuc ]; then
     check "disk sa muzikom nađen automatski" r 'grep -q MUSIC_AUTO=yes /etc/audioos/audioos.conf && test "$(findmnt -no LABEL /music)" = audioos-music'
     check "NUC moduli isključeni (iwlwifi, mei)" r 'grep -q iwlwifi /etc/modprobe.d/audioos-nuc.conf && ! lsmod | grep -q "^mei_me "'
     check "audioos-status: HT i izolovan par" r 'grep -q "HW_ISO_CPUS=2,3" /run/audioos/hw.env && grep -q HW_SMT=1 /run/audioos/hw.env'
+fi
+if [ "$PROFILE" = vmware ]; then
+    check "disk sa muzikom nađen automatski" r 'grep -q MUSIC_AUTO=yes /etc/audioos/audioos.conf && test "$(findmnt -no LABEL /music)" = audioos-music'
+    check "open-vm-tools (van VMware-a se ne pokreće)" r 'dpkg -s open-vm-tools >/dev/null && ! systemctl is-active --quiet open-vm-tools'
+    check "cifs-utils (mrežni folder)" r 'command -v mount.cifs'
 fi
 check "alati: nano btop mc"               r 'command -v nano && command -v btop && command -v mc'
 check "locale en_US.UTF-8 (bez perl upozorenja)" r 'test -z "$(LANG=en_US.UTF-8 perl -e 1 2>&1)"'
@@ -106,6 +115,13 @@ check "plejer svira"                      test "$(rpc "$mac" '["mode","?"]' | jq
 r 'cat /proc/asound/card*/pcm0p/sub0/hw_params' | sed 's/^/        /'
 sleep 22
 rpc "$mac" '["stop"]' >/dev/null
+
+if [ "$PROFILE" = vmware ]; then
+    echo "Mrežni folder (MUSIC_SHARE):"
+    check "setup: mrežni folder //127.0.0.1/CD-Rips na /music" r 'sudo touch /data/CD-Rips/.audioos-share-test; sudo setup --set MUSIC_SHARE=//127.0.0.1/CD-Rips --apply >/dev/null 2>&1; test "$(findmnt -no FSTYPE /music)" = cifs && test -f /music/.audioos-share-test'
+    check "LMS radi posle promene"     r 'systemctl is-active --quiet lyrionmusicserver'
+    check "setup: nazad na disk"       r 'sudo setup --set MUSIC_SHARE= --apply >/dev/null 2>&1; test "$(findmnt -no LABEL /music)" = audioos-music'
+fi
 
 echo
 r '/usr/local/sbin/audioos-status' | sed 's/^/  | /'

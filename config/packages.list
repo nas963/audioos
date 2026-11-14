@@ -50,15 +50,21 @@ mc
 # Deljenje muzike na mreži (Windows/Mac/Android)
 samba
 wsdd2
+# mrežni folder sa muzikom (MUSIC_SHARE, SMB)
+cifs-utils
 
 # Diskovi i merenje
 hdparm
 e2fsprogs
 rt-tests
 
-# Bootloader i instalacija (UEFI)
+# Bootloader i instalacija (UEFI i BIOS)
 grub-efi-amd64
+grub-pc-bin
 efibootmgr
 gdisk
 dosfstools
 squashfs-tools
+
+# Virtuelna mašina (VMware: gašenje iz VMware-a, IP adresa u konzoli; na hardveru se ne pokreće)
+open-vm-tools

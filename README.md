@@ -27,6 +27,8 @@ profiles/<ime>/             sve specifično za jednu mašinu (disk, mreža, LMS 
   n100-ns/                  kućni server: WD 16 TB na /mnt/wd16tb, 192.168.1.201, Samba deljenja
   nuc/                      opšti profil za Intel NUC 7. gen i noviji (DHCP, disk sa muzikom
                             automatski) - vidi docs/NUC.md
+  vmware/                   VMware virtuelna mašina: DHCP, muzika sa mreže (SMB) ili virtuelnog
+                            diska - vidi docs/VMWARE.md
   vm-test/                  isto kao n100-ns, ali test disk i DHCP (za QEMU)
 vendor/audiocd/             CD plugin za Lyrion (kopija, tools/vendor-audiocd.sh)
 scripts/provision.sh        Debian 13 -> Audio$OS: paketi, LMS, CD plugin, servisi (treba internet)
@@ -58,17 +60,18 @@ wsl -d Debian -u root -- env SSH_KEY_FILE=/mnt/c/Users/nenad/.ssh/lyrion_ed25519
 ```
 
 Rezultat: `out/audioos-<datum>-<verzija>.iso`. Na USB se upisuje sa Rufus-om (DD režim)
-ili balenaEtcher-om. U BIOS-u: UEFI boot sa USB-a.
+ili balenaEtcher-om. U BIOS-u: UEFI boot sa USB-a (instalirani sistem se butuje i u BIOS/legacy režimu).
 
 Instaler (na ekranu, tastatura):
 1. profil mašine: `n100-ns` za kućni server, `nuc` za Intel NUC
-   ([docs/NUC.md](docs/NUC.md)) ili `generic`,
+   ([docs/NUC.md](docs/NUC.md)), `vmware` za VMware VM ([docs/VMWARE.md](docs/VMWARE.md))
+   ili `generic`,
 2. disk za sistem – diskovi veći od 2 TB (muzika) se **ne prikazuju**, USB diskovi i
    diskovi sa podacima su označeni i na kraju liste, a izbor se potvrđuje kucanjem
    imena diska,
 3. lozinka za korisnika `audio` (prazno = samo SSH ključ).
 
-Raspored diska: EFI 512 MB | root 16 GB | `/data` (ostatak). Disk sa muzikom se ne dira.
+Raspored diska: EFI 512 MB | root 16 GB | BIOS boot 1 MB | `/data` (ostatak). Disk sa muzikom se ne dira.
 
 Disk sa muzikom: profil ga zadaje (`n100-ns`: UUID na `/mnt/wd16tb`), ili se traži
 automatski (`nuc`, `generic`): najveći ext4/xfs/btrfs/exFAT/NTFS disk koji nije
@@ -112,7 +115,7 @@ ili uneto pri instalaciji – i ono što je u profilu `nuc` ostalo prazno:
 |---|---|
 | Plejer i DAC | ime plejera, DAC (lista priključenih kartica), DSD, frekvencije, upsampling, baferi, RT prioritet |
 | Procesor i latencija | izolovano jezgro (lista jezgara), Hyper-Threading par, governor, C-stanja, IRQ prioritet, zaštite |
-| Muzika i diskovi | folder i disk sa muzikom (lista diskova), HDD spavanje, CD rip-ovi, LMS biblioteka |
+| Muzika i diskovi | folder i disk sa muzikom (lista diskova) ili mrežni folder (SMB), HDD spavanje, CD rip-ovi, LMS biblioteka |
 | Mreža i deljenje | ime servera, DHCP / statička adresa, Samba uključena, uređivanje smb.conf |
 | Sistem i održavanje | read-only root, noćni restart, vremenska zona, LMS kanal i verzija |
 | Korisnik i pristup | lozinka, SSH ključevi, prijava samo ključem |
@@ -157,6 +160,12 @@ Isto za NUC profil: VM sa 2 jezgra / 4 niti (Hyper-Threading), disk sa muzikom a
 
 ```bash
 wsl -d Debian -u root -- env PROFILE=nuc bash /mnt/c/AI/AudioOS/test/iso-test.sh
+```
+
+VMware profil, kao VMware VM (BIOS bez UEFI-ja, SATA disk, e1000 mreža), sa mrežnim folderom:
+
+```bash
+wsl -d Debian -u root -- env PROFILE=vmware bash /mnt/c/AI/AudioOS/test/iso-test.sh
 ```
 
 Izbor izolovanog jezgra za N100, NUC 7/8/12 (P/E jezgra) i druge, bez VM-a:

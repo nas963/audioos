@@ -10,11 +10,16 @@ set -euo pipefail
 WORK=${WORK:-/var/tmp/audioos-test}
 BOOT=${BOOT:-kernel}
 SMP=${SMP:-4}   # npr. 4,sockets=1,cores=2,threads=2 = procesor sa Hyper-Threading-om
+# FIRMWARE=bios: boot sa diska bez UEFI-ja, SATA disk i e1000 mreža (kao VMware VM)
+FIRMWARE=${FIRMWARE:-uefi}
+NIC=virtio-net-pci; [ "$FIRMWARE" = bios ] && NIC=e1000
 cd "$WORK"
 [ -f pid ] && kill -0 "$(cat pid)" 2>/dev/null && { echo "VM već radi (pid $(cat pid))"; exit 0; }
 rm -f dac-out.wav console.log
 
-if [ "$BOOT" = disk ]; then
+if [ "$BOOT" = disk ] && [ "$FIRMWARE" = bios ]; then
+    boot=(-drive file=target.img,if=none,format=raw,id=sys0 -device ide-hd,drive=sys0,bootindex=0)
+elif [ "$BOOT" = disk ]; then
     boot=(-drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd
           -drive if=pflash,format=raw,file="$WORK/efivars.fd"
           -drive file=target.img,if=none,format=raw,id=sys0
@@ -31,7 +36,7 @@ qemu-system-x86_64 \
     -drive file=music.img,if=virtio,format=raw \
     -drive if=none,id=cd1,media=cdrom -device ide-cd,drive=cd1 \
     -netdev user,id=n0,hostfwd=tcp:127.0.0.1:2222-:22,hostfwd=tcp:127.0.0.1:9000-:9000,hostfwd=tcp:127.0.0.1:4450-:445 \
-    -device virtio-net-pci,netdev=n0 \
+    -device "$NIC",netdev=n0 \
     -audiodev wav,id=snd0,path="$WORK/dac-out.wav",out.mixing-engine=off \
     -device qemu-xhci,id=xhci -device usb-audio,audiodev=snd0,bus=xhci.0 \
     -display none -serial file:console.log \

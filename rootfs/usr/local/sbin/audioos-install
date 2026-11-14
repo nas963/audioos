@@ -159,11 +159,14 @@ wipefs -af "$DISK" >/dev/null
 sgdisk -Z "$DISK" >/dev/null 2>&1
 sgdisk -n1:0:+512M -t1:ef00 -c1:AUDIOOS-EFI \
        -n2:0:+$ROOT_SIZE -t2:8300 -c2:audioos-root \
+       -n4:0:+1M -t4:ef02 -c4:audioos-bios \
        -n3:0:0 -t3:8300 -c3:audioos-data "$DISK" >/dev/null || fail "sgdisk"
 partprobe "$DISK" 2>/dev/null; udevadm settle
-mapfile -t PARTS < <(lsblk -lnpo NAME "$DISK" | tail -n +2)
-[ ${#PARTS[@]} -eq 3 ] || fail "particije nisu napravljene"
-P_EFI=${PARTS[0]}; P_ROOT=${PARTS[1]}; P_DATA=${PARTS[2]}
+# Particija po imenu (GPT label); 4 = BIOS boot (GRUB za BIOS/legacy, npr. VMware).
+part() { lsblk -lnpo NAME,PARTLABEL "$DISK" | awk -v l="$1" '$2 == l {print $1; exit}'; }
+P_EFI=$(part AUDIOOS-EFI); P_ROOT=$(part audioos-root); P_DATA=$(part audioos-data)
+[ -n "$P_EFI" ] && [ -n "$P_ROOT" ] && [ -n "$P_DATA" ] && [ -n "$(part audioos-bios)" ] \
+    || fail "particije nisu napravljene"
 mkfs.vfat -F32 -n AUDIOOS-EFI "$P_EFI" >/dev/null || fail "mkfs EFI"
 mkfs.ext4 -qF -L audioos-root "$P_ROOT" || fail "mkfs root"
 mkfs.ext4 -qF -L audioos-data -m 1 "$P_DATA" || fail "mkfs data"
@@ -232,6 +235,11 @@ in_t efibootmgr 2>/dev/null | grep -qi audioos && echo "  UEFI unos 'audioos' up
 [ -f $T/boot/efi/EFI/audioos/grubx64.efi ] || fail "grub-install"
 # Rezervna kopija na standardnoj putanji (ploce koje zaborave NVRAM unos)
 in_t grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable --no-nvram >/dev/null 2>&1
+# BIOS (legacy) boot: GRUB i u MBR (BIOS boot particija). Disk se butuje u oba
+# rezima - npr. VMware VM sa BIOS firmware-om.
+in_t grub-install --target=i386-pc "$DISK" >/dev/null 2>&1 \
+    && echo "  GRUB za BIOS (legacy) upisan" || echo "  GRUB za BIOS nije upisan - disk se butuje samo u UEFI rezimu"
+[ -d /sys/firmware/efi ] || echo "  Instaler je pokrenut u BIOS (legacy) rezimu"
 in_t update-grub >/dev/null 2>&1 || fail "update-grub"
 rm -f $T/usr/sbin/policy-rc.d
 

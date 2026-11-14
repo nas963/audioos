@@ -1,5 +1,5 @@
 #!/bin/bash
-# Audio$OS - automatsko montiranje diska sa muzikom na $MUSIC_DIR (MUSIC_AUTO=yes,
+# Audio$OS - montiranje muzike na $MUSIC_DIR: mrežni folder (MUSIC_SHARE) ili disk (MUSIC_AUTO=yes,
 # kad profil ne zadaje disk). Pokreće ga audioos-music.service pri bootu i udev kad
 # se disk uključi ili isključi.
 #   Bira najveću particiju sa ext4/ext3/xfs/btrfs/exfat/ntfs koja nije na sistemskom disku.
@@ -8,8 +8,35 @@
 set -u
 . /usr/local/lib/audioos/common.sh
 audioos_load_config
-[ "${MUSIC_AUTO:-no}" = yes ] || exit 0
 mkdir -p "$MUSIC_DIR" "$AUDIOOS_RUN"
+
+# Mrežni folder (MUSIC_SHARE=//server/deljenje): montira se umesto diska, samo za čitanje.
+# Pri bootu mreža možda još nije spremna - pokušava se do 60 s.
+if [ -n "${MUSIC_SHARE:-}" ]; then
+    cur=$(findmnt -no SOURCE --mountpoint "$MUSIC_DIR" 2>/dev/null | head -1)
+    [ "$cur" = "$MUSIC_SHARE" ] && exit 0
+    [ -n "$cur" ] && { umount "$MUSIC_DIR" 2>/dev/null || umount -l "$MUSIC_DIR"; }
+    cred=/etc/audioos/music-share.cred
+    opts="ro,iocharset=utf8,file_mode=0444,dir_mode=0555,noperm"
+    if [ -s "$cred" ]; then opts+=",credentials=$cred"; else opts+=",guest"; fi
+    ok=no
+    for i in $(seq 1 30); do
+        if err=$(mount -t cifs "$MUSIC_SHARE" "$MUSIC_DIR" -o "$opts" 2>&1); then ok=yes; break; fi
+        [ "${1:-}" = --now ] && [ "$i" -ge 3 ] && break
+        sleep 2
+    done
+    if [ $ok = yes ]; then
+        log "mrežni folder sa muzikom: $MUSIC_SHARE -> $MUSIC_DIR"
+        printf 'MUSIC_DEV_FOUND=%s\nMUSIC_FS=cifs\n' "$MUSIC_SHARE" > "$AUDIOOS_RUN/music.env"
+        if systemctl is-active --quiet "$LMS_SERVICE" && lms_up; then lms_rpc "" '["rescan"]' >/dev/null; fi
+    else
+        log "mrežni folder $MUSIC_SHARE nije montiran: $err"
+        rm -f "$AUDIOOS_RUN/music.env"
+    fi
+    exit 0
+fi
+
+[ "${MUSIC_AUTO:-no}" = yes ] || exit 0
 
 # Disk je izvađen, a mount je ostao: skloni ga.
 if mountpoint -q "$MUSIC_DIR"; then

@@ -7,10 +7,14 @@
 # Pre toga: make-image.sh (music.img, SSH ključ) i build-iso.sh.
 #   PROFILE=vm-test (podrazumevano)  kao n100-ns: 4 jezgra bez HT-a, disk po labeli
 #   PROFILE=nuc                      opšti NUC profil: 2 jezgra / 4 niti (HT), disk automatski
+#   PROFILE=vmware                   kao VMware VM: BIOS (bez UEFI-ja), SATA disk, e1000 mreža,
+#                                    disk automatski + mrežni folder (MUSIC_SHARE)
 set -uo pipefail
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 export PROFILE=${PROFILE:-vm-test}
 if [ "$PROFILE" = nuc ]; then export SMP="4,sockets=1,cores=2,threads=2"; else export SMP=4; fi
+export FIRMWARE=uefi; TDISK=/dev/vda; HOST=audioos
+if [ "$PROFILE" = vmware ]; then FIRMWARE=bios; TDISK=/dev/sda; HOST=audioos-vm; fi
 WORK=${WORK:-/var/tmp/audioos-test}
 ISO=${ISO:-$REPO/out/$(cat "$REPO/out/LATEST" 2>/dev/null)}
 [ -f "$ISO" ] || { echo "nema ISO-a ($ISO) - pokreni build/build-iso.sh"; exit 1; }
@@ -33,7 +37,7 @@ echo "ISO: $ISO   profil: $PROFILE   CPU: $SMP"
 echo "=== 1. Instalacija ==="
 cat > install.conf <<EOF
 PROFILE=$PROFILE
-DISK=/dev/vda
+DISK=$TDISK
 AUTO=yes
 POWEROFF=yes
 SERIAL_CONSOLE=yes
@@ -43,11 +47,16 @@ rm -f seed.img; mkfs.vfat -n AUDIOOS-CFG -C seed.img 8192 >/dev/null
 mcopy -i seed.img install.conf ::install.conf
 rm -f target.img; truncate -s 32G target.img
 cp /usr/share/OVMF/OVMF_VARS_4M.fd efivars.fd
+if [ "$FIRMWARE" = bios ]; then
+    fw=(-drive file=target.img,if=none,format=raw,id=sys0 -device ide-hd,drive=sys0)
+else
+    fw=(-drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd
+        -drive if=pflash,format=raw,file=efivars.fd
+        -drive file=target.img,if=virtio,format=raw)
+fi
 start=$(date +%s)
 timeout 1200 qemu-system-x86_64 -enable-kvm -cpu host -smp "$SMP" -m 2048 -machine q35 \
-    -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
-    -drive if=pflash,format=raw,file=efivars.fd \
-    -drive file=target.img,if=virtio,format=raw \
+    "${fw[@]}" \
     -drive file=music.img,if=virtio,format=raw \
     -drive file=seed.img,if=virtio,format=raw \
     -drive file="$ISO",media=cdrom,if=none,id=cd0 -device ide-cd,drive=cd0,bootindex=0 \
@@ -55,19 +64,27 @@ timeout 1200 qemu-system-x86_64 -enable-kvm -cpu host -smp "$SMP" -m 2048 -machi
 echo "  instalacija trajala $(( $(date +%s) - start )) s"
 grep -a -E '^==>|INSTALACIJA NIJE|je instaliran|UEFI unos' install.log | sed 's/^/  | /'
 if grep -aq 'je instaliran' install.log; then ok "instaler završio"; else bad "instaler nije završio"; tail -40 install.log; exit 1; fi
-check "UEFI boot unos upisan"                   grep -aq "UEFI unos 'audioos' upisan" install.log
+if [ "$FIRMWARE" = bios ]; then
+    check "GRUB za BIOS upisan"                 grep -aq "GRUB za BIOS (legacy) upisan" install.log
+else
+    check "UEFI boot unos upisan"               grep -aq "UEFI unos 'audioos' upisan" install.log
+fi
 
-echo "=== 2. Boot sa diska (UEFI + GRUB) ==="
+echo "=== 2. Boot sa diska ($FIRMWARE + GRUB) ==="
 BOOT=disk bash "$REPO/test/run-vm.sh"
 wait_ssh && ok "sistem butovan, SSH radi" || { bad "SSH nije dostupan"; tail -40 console.log; exit 1; }
-check "GRUB u UEFI NVRAM-u / boot sa diska"   r 'test -d /sys/firmware/efi'
+if [ "$FIRMWARE" = bios ]; then
+    check "boot u BIOS (legacy) režimu"       r 'test ! -d /sys/firmware/efi'
+else
+    check "GRUB u UEFI NVRAM-u / boot sa diska" r 'test -d /sys/firmware/efi'
+fi
 check "root je overlay (read-only)"           r 'test "$(findmnt -no FSTYPE /)" = overlay'
 check "pravi root montiran ro"                r 'findmnt -no OPTIONS /media/root-ro | grep -qw ro'
 check "/data montiran"                         r 'findmnt /data'
 check "LMS podaci na /data"                    r 'findmnt -no SOURCE /var/lib/squeezeboxserver | grep -q "data/lms\|\[/lms\]"'
 check "/etc/audioos na /data"                  r 'findmnt /etc/audioos'
 check "jedinstven machine-id"                  r 'test -s /etc/machine-id'
-check "hostname iz profila (audioos)"          r 'test "$(hostname)" = audioos'
+check "hostname iz profila ($HOST)"          r "test \"\$(hostname)\" = $HOST"
 check "live-boot uklonjen"                     r '! dpkg -l live-boot 2>/dev/null | grep -q ^ii'
 
 echo "=== 3. Read-only root kroz restart ==="

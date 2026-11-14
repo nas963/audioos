@@ -19,6 +19,7 @@ AUDIOOS_LIB=${AUDIOOS_LIB:-/usr/local/lib/audioos}
 CONF=${AUDIOOS_SETUP_CONF:-$AUDIOOS_CONF}
 DEFAULTS=${AUDIOOS_SETUP_DEFAULTS:-$AUDIOOS_LIB/defaults.conf}
 APPLY=${AUDIOOS_SETUP_APPLY:-/usr/local/sbin/audioos-apply}
+MUSIC_MOUNT=${AUDIOOS_SETUP_MOUNT:-/usr/local/sbin/audioos-music-mount}
 LMS_PREFS=/var/lib/squeezeboxserver/prefs/server.prefs
 SMB_CONF=/etc/samba/smb.conf
 
@@ -62,6 +63,7 @@ P MITIGATIONS   cpu enum  "Zaštite (Spectre...)"   "Zaštite procesora od napad
 P MUSIC_DIR     music musicdir "Folder sa muzikom"  "Gde se montira disk sa muzikom. Samba i LMS biblioteka se mogu prepraviti automatski."
 P MUSIC_AUTO    music music    "Disk sa muzikom"    "Koji disk je disk sa muzikom."
 P MUSIC_DEV     music hidden   "Disk (MUSIC_DEV)"   "Uz MUSIC_AUTO: tačno ovaj disk (UUID=... ili LABEL=...)."
+P MUSIC_SHARE   music hidden   "Mrežni folder"      "Mrežni folder sa muzikom (SMB) umesto diska: //server/deljenje."
 P HDD_SPINDOWN_MIN music int   "HDD spavanje (min)" "Posle koliko minuta neaktivnosti disk staje. 0 = nikad." "0-330"
 P CD_RIPS_DIR   music text     "Folder za CD rip-ove" "Gde CD plugin snima rip-ove (Samba deljenje CD-Rips)." '^/[^ ]*$'
 
@@ -155,6 +157,7 @@ check_value() {
         NET_MODE) [[ $v =~ ^(|dhcp|static)$ ]] || echo "dhcp ili static" ;;
         MUSIC_AUTO) [[ $v =~ ^(yes|no)$ ]] || echo "yes ili no" ;;
         MUSIC_DEV) [ -z "$v" ] || [[ $v =~ ^(UUID|LABEL|PARTUUID)=[^[:space:]]+$ ]] || echo "UUID=..., LABEL=... ili prazno" ;;
+        MUSIC_SHARE) [ -z "$v" ] || [[ $v =~ ^//[^/[:space:]]+/[^/].*[^/]$|^//[^/[:space:]]+/[^/]$ ]] || echo "//server/deljenje (npr. //192.168.1.201/Muzika), bez / na kraju" ;;
         SQ_RATES) [[ $v =~ ^(auto|[0-9]+-[0-9]+|[0-9]+(,[0-9]+)*)$ ]] || echo "auto, opseg 44100-384000 ili lista 44100,48000,..." ;;
         SQ_MAX_RATE) [[ $v =~ ^[0-9]*$ ]] || echo "broj (Hz) ili prazno" ;;
         PMQOS_LATENCY_US) [[ $v =~ ^(off|[0-9]+)$ ]] || echo "broj (µs) ili off" ;;
@@ -188,7 +191,9 @@ show() {
             if [ "$m" = static ]; then v="statička $a"; else v="DHCP"; fi
             [ -z "$(val NET_MODE)" ] && v+=" (iz instalacije)" ;;
         MUSIC_AUTO)
-            if [ "$v" = yes ]; then
+            if [ -n "$(val MUSIC_SHARE)" ]; then
+                v="mrežni folder $(val MUSIC_SHARE)"
+            elif [ "$v" = yes ]; then
                 if [ -n "$(val MUSIC_DEV)" ]; then v="disk $(val MUSIC_DEV)"; else v="automatski (najveći disk)"; fi
             else
                 local s; s=$(fstab_music "$(val MUSIC_DIR)")
@@ -409,21 +414,24 @@ edit_music() {
     local items=() cur sel fs uuid name size fst label
     local spec; spec=$(fstab_music "$(val MUSIC_DIR)")
     cur=auto
-    if [ "$(val MUSIC_AUTO)" != yes ]; then cur=fstab
+    if [ -n "$(val MUSIC_SHARE)" ]; then cur=share
+    elif [ "$(val MUSIC_AUTO)" != yes ]; then cur=fstab
     elif [ -n "$(val MUSIC_DEV)" ]; then cur=$(val MUSIC_DEV); fi
     items+=(auto "automatski: najveći disk koji nije sistemski")
+    items+=(share "mrežni folder (SMB, NAS ili drugi računar)")
     [ -n "$spec" ] && items+=(fstab "iz profila: $spec")
     while IFS=$'\t' read -r uuid name size fst label; do
         items+=("UUID=$uuid" "$name  $size  $fst  ${label:+[$label]}")
     done < <(music_candidates)
-    if [ "$cur" != auto ] && [ "$cur" != fstab ] && [[ " ${items[*]} " != *" $cur "* ]]; then
+    if [ "$cur" != auto ] && [ "$cur" != fstab ] && [ "$cur" != share ] && [[ " ${items[*]} " != *" $cur "* ]]; then
         items+=("$cur" "trenutni izbor (disk nije priključen)")
     fi
     items+=("<ručno>" "unesi UUID=... ili LABEL=...")
     sel=$(wt --title "Disk sa muzikom" --default-item "$cur" --menu \
-        "Disk koji se montira na $(val MUSIC_DIR).\nSada: $(show MUSIC_AUTO)\nMontirano: $(findmnt -no SOURCE,FSTYPE --mountpoint "$(val MUSIC_DIR)" 2>/dev/null | head -1 || true)\n\nPriključeni diskovi (osim sistemskog):" \
+        "Muzika koja se montira na $(val MUSIC_DIR).\nSada: $(show MUSIC_AUTO)\nMontirano: $(findmnt -no SOURCE,FSTYPE --mountpoint "$(val MUSIC_DIR)" 2>/dev/null | head -1 || true)\n\nPriključeni diskovi (osim sistemskog):" \
         "$H" "$W" "$MH" "${items[@]}") || return 0
     case "$sel" in
+        share) edit_share; return 0 ;;
         auto)  set_pending MUSIC_AUTO yes; set_pending MUSIC_DEV "" ;;
         fstab) set_pending MUSIC_AUTO no;  set_pending MUSIC_DEV "" ;;
         "<ručno>"|"<rucno>")
@@ -431,6 +439,35 @@ edit_music() {
             set_pending MUSIC_AUTO yes; set_pending MUSIC_DEV "$sel" ;;
         *)     set_pending MUSIC_AUTO yes; set_pending MUSIC_DEV "$sel" ;;
     esac
+    set_pending MUSIC_SHARE ""
+}
+
+# Mrežni folder (SMB) umesto diska. Korisnik i lozinka idu u music-share.cred
+# (samo root čita), pored audioos.conf na /data.
+edit_share() {
+    local s u p cred; cred="$(dirname "$CONF")/music-share.cred"
+    s=$(input_checked MUSIC_SHARE "Mrežni folder sa muzikom (SMB: Windows, NAS, Samba), npr.\n  //192.168.1.201/Muzika\n  //nas/music/Flac\nMontira se samo za čitanje na $(val MUSIC_DIR)." \
+        "${PEND[MUSIC_SHARE]:-${CUR[MUSIC_SHARE]:-//}}") || return 0
+    u=$(sed -n 's/^username=//p' "$cred" 2>/dev/null || true)
+    u=$(input "Mrežni folder" "Korisnik na serveru.\nPrazno = guest (bez korisnika i lozinke)." "$u") || return 0
+    if [ -n "$u" ]; then
+        p=$(wt --title "Mrežni folder" --passwordbox "Lozinka za korisnika $u na serveru:" "$H" "$W") || return 0
+        (umask 077; printf 'username=%s\npassword=%s\n' "$u" "$p" > "$cred")
+    else
+        rm -f "$cred"
+    fi
+    set_pending MUSIC_SHARE "$s"
+    # Isti folder, novi korisnik/lozinka: odmah ponovo montiraj.
+    if [ "$s" = "${CUR[MUSIC_SHARE]}" ] && [ -x "$MUSIC_MOUNT" ]; then
+        info "Mrežni folder" "Ponovno montiranje $s..."
+        umount -l "$(val MUSIC_DIR)" 2>/dev/null || true
+        local out; out=$("$MUSIC_MOUNT" --now 2>&1)
+        if [ "$(findmnt -no SOURCE --mountpoint "$(val MUSIC_DIR)" 2>/dev/null | head -1)" = "$s" ]; then
+            msg "Mrežni folder" "Montirano: $s -> $(val MUSIC_DIR)"
+        else
+            msg "Mrežni folder" "Montiranje nije uspelo. Proveri adresu, korisnika i lozinku.\n\n$(tail -2 <<< "$out")"
+        fi
+    fi
 }
 
 edit_musicdir() {
