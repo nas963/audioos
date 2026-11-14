@@ -33,6 +33,20 @@ usb_controller() {
         | grep -E '^[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-9a-f]$' | tail -1
 }
 
+# Bafer squeezelite-a (-b, KB) ograničen na 50% RAM-a, podeljeno na aktivne plejere
+# (squeezelite zaključava bafer u RAM-u; dva plejera sa 1.5 GB ne staju u mali RAM).
+buffer_for() {
+    local s=${SQ_BUFFER%%:*} o=${SQ_BUFFER##*:} mem budget tot
+    mem=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)
+    budget=$(( mem / 2 / NPLAYERS ))
+    tot=$(( s + o ))
+    if [ "$tot" -gt "$budget" ]; then
+        s=$(( s * budget / tot )); o=$(( o * budget / tot ))
+        log "$(M "player buffer reduced to fit RAM" "bafer plejera smanjen zbog RAM-a"): $SQ_BUFFER -> $s:$o KB ($NPLAYERS $(M "player(s)" "plejer(a)"))"
+    fi
+    echo "$s:$o"
+}
+
 # detect <broj plejera> <kartica> <ime plejera> <DSD režim> <frekvencije> <max frekvencija>
 detect() {
     local p=$1 card=$2 pname=$3 dsdm=$4 sqr=$5 sqmax=$6
@@ -113,7 +127,7 @@ detect() {
         [ -n "$sqmax" ] && [ "$sqr" = auto ] && sq_rates=$(echo "$rates" | tr ',' '\n' \
             | awk -v m="$sqmax" '$1<=m' | paste -sd,)
         args=(-n "$pname" -m "$(player_mac "$p")" -s 127.0.0.1
-              -o "hw:CARD=$id,DEV=0" -a "$SQ_ALSA" -b "$SQ_BUFFER" -p "$SQ_RT_PRIO"
+              -o "hw:CARD=$id,DEV=0" -a "$SQ_ALSA" -b "$(buffer_for)" -p "$SQ_RT_PRIO"
               -r "$sq_rates")
         [ -n "$dsd_arg" ] && args+=(-D "$dsd_arg")
         [ "$UPSAMPLE" != off ] && args+=(-R "$UPSAMPLE")
@@ -149,6 +163,10 @@ esac
 [ "$DAC_CARD" = auto ] && c1=$(find_card auto "$c2")
 [ "$DAC2_CARD" = auto ] && c2=$(find_card auto "$c1")
 
+NPLAYERS=0
+[ -n "$c1" ] && NPLAYERS=$((NPLAYERS + 1))
+[ -n "$c2" ] && NPLAYERS=$((NPLAYERS + 1))
+[ "$NPLAYERS" -gt 0 ] || NPLAYERS=1
 CHANGED=no
 detect 1 "$c1" "$PLAYER_NAME" "$DSD_MODE" "$SQ_RATES" "$SQ_MAX_RATE"
 detect 2 "$c2" "$PLAYER2_NAME" "$DSD2_MODE" "$SQ2_RATES" "$SQ2_MAX_RATE"

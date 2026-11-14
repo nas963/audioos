@@ -68,7 +68,7 @@ echo "  instalacija trajala $(( $(date +%s) - start )) s"
 grep -a -E '^==>|INSTALACIJA NIJE|INSTALLATION FAILED|je instaliran|is installed on|UEFI unos|UEFI entry' install.log | sed 's/^/  | /'
 if grep -aqE 'je instaliran|is installed on' install.log; then ok "instaler završio"; else bad "instaler nije završio"; tail -40 install.log; exit 1; fi
 if [ "$FIRMWARE" = bios ]; then
-    check "GRUB za BIOS upisan"                 grep -aqE "GRUB za BIOS (legacy) upisan|GRUB for BIOS (legacy) written" install.log
+    check "GRUB za BIOS upisan"                 grep -aqE "GRUB za BIOS \(legacy\) upisan|GRUB for BIOS \(legacy\) written" install.log
 else
     check "UEFI boot unos upisan"               grep -aqE "UEFI unos 'audioos' upisan|UEFI entry 'audioos' written" install.log
 fi
