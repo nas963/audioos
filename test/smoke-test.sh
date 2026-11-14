@@ -50,7 +50,7 @@ fi
 if [ "$PROFILE" = vmware ]; then
     check "disk sa muzikom nađen automatski" r 'grep -q MUSIC_AUTO=yes /etc/audioos/audioos.conf && test "$(findmnt -no LABEL /music)" = audioos-music'
     check "open-vm-tools (van VMware-a se ne pokreće)" r 'dpkg -s open-vm-tools >/dev/null && ! systemctl is-active --quiet open-vm-tools'
-    check "cifs-utils (mrežni folder)" r 'command -v mount.cifs'
+    check "cifs-utils (mrežni folder)" r 'dpkg -s cifs-utils && test -x /usr/sbin/mount.cifs'
 fi
 check "alati: nano btop mc"               r 'command -v nano && command -v btop && command -v mc'
 check "locale en_US.UTF-8 (bez perl upozorenja)" r 'test -z "$(LANG=en_US.UTF-8 perl -e 1 2>&1)"'

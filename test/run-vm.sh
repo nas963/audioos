@@ -18,7 +18,7 @@ cd "$WORK"
 rm -f dac-out.wav console.log
 
 if [ "$BOOT" = disk ] && [ "$FIRMWARE" = bios ]; then
-    boot=(-drive file=target.img,if=none,format=raw,id=sys0 -device ide-hd,drive=sys0,bootindex=0)
+    boot=(-drive file=target.img,if=none,format=raw,id=sys0 -device ide-hd,drive=sys0,bus=ide.2,bootindex=0)
 elif [ "$BOOT" = disk ]; then
     boot=(-drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd
           -drive if=pflash,format=raw,file="$WORK/efivars.fd"

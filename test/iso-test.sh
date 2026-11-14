@@ -48,7 +48,7 @@ mcopy -i seed.img install.conf ::install.conf
 rm -f target.img; truncate -s 32G target.img
 cp /usr/share/OVMF/OVMF_VARS_4M.fd efivars.fd
 if [ "$FIRMWARE" = bios ]; then
-    fw=(-drive file=target.img,if=none,format=raw,id=sys0 -device ide-hd,drive=sys0)
+    fw=(-drive file=target.img,if=none,format=raw,id=sys0 -device ide-hd,drive=sys0,bus=ide.2)
 else
     fw=(-drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd
         -drive if=pflash,format=raw,file=efivars.fd
