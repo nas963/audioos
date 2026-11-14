@@ -10,14 +10,14 @@ set -euo pipefail
 . /usr/local/lib/audioos/common.sh
 need_root
 if ! overlay_active; then
-    log "root nije read-only, izmene su već trajne"
+    log "$(M "root is not read-only, changes are already permanent" "root nije read-only, izmene su već trajne")"
     [ $# -gt 0 ] && exec "$@"
     exit 0
 fi
 if [ $# -eq 0 ]; then
-    echo "Audio\$OS: pravi root otvoren za pisanje. 'exit' za kraj, zatim: sudo reboot"
+    echo "Audio\$OS: $(M "real root open for writing. 'exit' to finish, then" "pravi root otvoren za pisanje. 'exit' za kraj, zatim"): sudo reboot"
     in_lower /usr/bin/env 'PS1=[audioos-rw] \w # ' /bin/bash --norc -i
 else
     in_lower "$@"
 fi
-echo "Gotovo. Izmene važe posle restarta (sudo reboot)."
+echo "$(M "Done. Changes take effect after reboot" "Gotovo. Izmene važe posle restarta") (sudo reboot)."

@@ -5,60 +5,81 @@
 set -u
 . /usr/local/lib/audioos/common.sh
 audioos_load_config
-[ -r "$AUDIOOS_RUN/dac.env" ] && . "$AUDIOOS_RUN/dac.env"
 
 b=$(tput bold 2>/dev/null || true); n=$(tput sgr0 2>/dev/null || true)
 row() { printf "  %-22s %s\n" "$1" "$2"; }
 svc() { systemctl is-active "$1" 2>/dev/null; }
+yesno() { if [ "$1" = 1 ] || [ "$1" = yes ]; then M yes da; else M no ne; fi; }
 
 echo "${b}${AUDIOOS_NAME}${n} - $(hostname)"
 echo
-echo "${b}Sistem${n}"
-row "CPU" "${HW_CPU_MODEL:-?} (${HW_CPUS:-?} jezgra)"
+echo "${b}$(M System Sistem)${n}"
+row "CPU" "${HW_CPU_MODEL:-?} (${HW_CPUS:-?} $(M cores jezgra))"
 row "Kernel" "$(uname -r)  RT: ${HW_RT_KERNEL:-?}"
-row "Izolovano jezgro" "${HW_ISO_CPU:-nema}, izolovano ${HW_ISO_CPUS:-nista}  (kernel: ${HW_KERNEL_ISOLATED:-nije butovan sa isolcpus})"
-row "Topologija" "Hyper-Threading: $( [ "${HW_SMT:-0}" = 1 ] && echo da || echo ne ), P/E jezgra: ${HW_CPU_HYBRID:-no}"
-[ "${HW_CMDLINE_STALE:-no}" = yes ] && row "UPOZORENJE" "kernel parametri ne odgovaraju hardveru: sudo audioos-apply && sudo reboot"
+row "$(M "Isolated core" "Izolovano jezgro")" "${HW_ISO_CPU:-$(M none nema)}, $(M isolated izolovano) ${HW_ISO_CPUS:-$(M none ništa)}  (kernel: ${HW_KERNEL_ISOLATED:-$(M "not booted with isolcpus" "nije butovan sa isolcpus")})"
+row "$(M Topology Topologija)" "Hyper-Threading: $(yesno "${HW_SMT:-0}"), $(M "P/E cores" "P/E jezgra"): $(yesno "${HW_CPU_HYBRID:-no}")"
+[ "${HW_CMDLINE_STALE:-no}" = yes ] && row "$(M WARNING UPOZORENJE)" "$(M "kernel parameters do not match the hardware" "kernel parametri ne odgovaraju hardveru"): sudo audioos-apply && sudo reboot"
 row "Governor" "$(cat /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor 2>/dev/null || echo n/a)"
-row "PM QoS" "$( [ "$(svc audioos-pmqos)" = active ] && echo "<= ${PMQOS_LATENCY_US} µs" || echo isključen)"
-if overlay_active; then root_mode="samo za čitanje (overlay u RAM-u)"; else root_mode="normalan (izmene se pišu na disk)"; fi
+row "PM QoS" "$( [ "$(svc audioos-pmqos)" = active ] && echo "<= ${PMQOS_LATENCY_US} µs" || M off isključen)"
+if overlay_active; then root_mode=$(M "read-only (overlay in RAM)" "samo za čitanje (overlay u RAM-u)"); else root_mode=$(M "normal (changes are written to disk)" "normalan (izmene se pišu na disk)"); fi
 row "Root" "$root_mode"
-row "/data" "$(findmnt -no SOURCE /data 2>/dev/null || echo 'nije montiran')"
-row "Verzija" "$(cat /usr/local/share/audioos/version 2>/dev/null) (profil $(cat /etc/audioos/profile 2>/dev/null))"
+row "/data" "$(findmnt -no SOURCE /data 2>/dev/null || M "not mounted" "nije montiran")"
+row "$(M Version Verzija)" "$(cat /usr/local/share/audioos/version 2>/dev/null) ($(M profile profil) $(cat /etc/audioos/profile 2>/dev/null))"
 row "Uptime" "$(uptime -p)"
+
+# DAC i plejer: show_dac <broj> <dac.env> <servis>
+show_dac() {
+    local p=$1 env=$2 s=$3 pid st
+    echo
+    echo "${b}DAC $p${n}"
+    if [ "$p" = 2 ] && [ "$DAC2_CARD" = off ]; then
+        row "$(M Device Uređaj)" "$(M "off (DAC2_CARD=off)" "isključen (DAC2_CARD=off)")"
+        return
+    fi
+    (
+        DAC_PRESENT=no
+        # shellcheck source=/dev/null
+        [ -r "$env" ] && . "$env"
+        if [ "$DAC_PRESENT" = yes ]; then
+            row "$(M Device Uređaj)" "$DAC_NAME (hw:CARD=$DAC_ID)"
+            row "$(M Player Plejer)" "$DAC_PLAYER ($(player_mac "$p"))"
+            row "$(M Formats Formati)" "$DAC_FORMATS"
+            row "$(M Rates Frekvencije)" "$DAC_RATES"
+            row "DSD" "$DAC_DSD_MODE, max $DAC_DSD_MAX"
+            row "$(M "USB controller" "USB kontroler")" "$DAC_USB_CONTROLLER"
+            st=$(tr '\n' ' ' < "/proc/asound/card$DAC_CARD_INDEX/pcm0p/sub0/hw_params" 2>/dev/null)
+            row "$(M Now Trenutno)" "${st:-$(M closed zatvoren)}"
+        else
+            row "$(M Device Uređaj)" "$(M "not found" "nije pronađen")"
+        fi
+    )
+    row "squeezelite" "$(svc "$s")"
+    pid=$(systemctl show -p MainPID --value "$s" 2>/dev/null)
+    if [ -n "$pid" ] && [ "$pid" != 0 ]; then
+        row "$(M "squeezelite core" "squeezelite jezgro")" "$(taskset -pc "$pid" 2>/dev/null | awk -F': ' '{print $2}')"
+        row "$(M "squeezelite RT threads" "squeezelite niti RT")" "$(ps -L -o rtprio= -p "$pid" | sort -u | grep -v -- - | tr '\n' ' ')"
+    fi
+}
+show_dac 1 "$AUDIOOS_RUN/dac.env" audioos-squeezelite
+show_dac 2 "$AUDIOOS_RUN/dac2.env" audioos-squeezelite2
+row "USB IRQ" "$(cat "$AUDIOOS_RUN/dac-irqs" 2>/dev/null)"
+
 echo
-echo "${b}DAC${n}"
-if [ "${DAC_PRESENT:-no}" = yes ]; then
-    row "Uređaj" "$DAC_NAME (hw:CARD=$DAC_ID)"
-    row "Formati" "$DAC_FORMATS"
-    row "Frekvencije" "$DAC_RATES"
-    row "DSD" "$DAC_DSD_MODE, max $DAC_DSD_MAX"
-    row "USB kontroler / IRQ" "$DAC_USB_CONTROLLER / $(cat "$AUDIOOS_RUN/dac-irqs" 2>/dev/null)"
-    st=$(cat /proc/asound/card"$DAC_CARD_INDEX"/pcm0p/sub0/hw_params 2>/dev/null | tr '\n' ' ')
-    row "Trenutno" "${st:-zatvoren}"
-else
-    row "Uređaj" "nije pronađen"
-fi
-echo
-echo "${b}Servisi${n}"
-for s in "$LMS_SERVICE" audioos-squeezelite audioos-pmqos chrony ssh; do row "$s" "$(svc "$s")"; done
-pid=$(systemctl show -p MainPID --value audioos-squeezelite 2>/dev/null)
-if [ -n "$pid" ] && [ "$pid" != 0 ]; then
-    row "squeezelite jezgro" "$(taskset -pc "$pid" 2>/dev/null | awk -F': ' '{print $2}')"
-    row "squeezelite niti RT" "$(ps -L -o rtprio= -p "$pid" | sort -u | grep -v -- - | tr '\n' ' ')"
-fi
+echo "${b}$(M Services Servisi)${n}"
+for s in "$LMS_SERVICE" audioos-pmqos chrony ssh smbd; do row "$s" "$(svc "$s")"; done
 echo
 echo "${b}LMS${n}"
 if lms_up; then
-    row "Verzija" "$(lms_rpc "" '["version","?"]' | jq -r '.result._version')"
-    lms_rpc "" '["serverstatus",0,99]' | jq -r '.result.players_loop[]? | "  \(.name): \(if .isplaying==1 then "svira" else "stoji" end) (\(.model), \(.ip))"'
-    row "Skeniranje" "$(lms_rpc "" '["rescan","?"]' | jq -r 'if .result._rescan=="1" then "u toku" else "završeno" end')"
+    row "$(M Version Verzija)" "$(lms_rpc "" '["version","?"]' | jq -r '.result._version')"
+    lms_rpc "" '["serverstatus",0,99]' | jq -r --arg p "$(M playing svira)" --arg s "$(M stopped stoji)" \
+        '.result.players_loop[]? | "  \(.name): \(if .isplaying==1 then $p else $s end) (\(.model), \(.ip))"'
+    row "$(M Scan Skeniranje)" "$(lms_rpc "" '["rescan","?"]' | jq -r --arg r "$(M running "u toku")" --arg d "$(M "done" "završeno")" 'if .result._rescan=="1" then $r else $d end')"
 else
-    row "Status" "ne odgovara"
+    row "Status" "$(M "not responding" "ne odgovara")"
 fi
 echo
-echo "${b}Muzika${n}"
-row "$MUSIC_DIR" "$(findmnt -no SOURCE,FSTYPE "$MUSIC_DIR" 2>/dev/null || echo 'nije montiran')$( [ "${MUSIC_AUTO:-no}" = yes ] && echo '  (automatski)')"
+echo "${b}$(M Music Muzika)${n}"
+row "$MUSIC_DIR" "$(findmnt -no SOURCE,FSTYPE "$MUSIC_DIR" 2>/dev/null || M "not mounted" "nije montiran")$( [ "${MUSIC_AUTO:-no}" = yes ] && [ -z "${MUSIC_SHARE:-}" ] && echo "  ($(M automatic automatski))")"
 for d in /sys/block/sd*; do
     [ -e "$d" ] && [ "$(cat "$d/queue/rotational")" = 1 ] || continue
     row "/dev/${d##*/}" "$(hdparm -C "/dev/${d##*/}" 2>/dev/null | awk -F': ' '/state/ {print $2}')"
@@ -67,8 +88,8 @@ done
 if [ "${1:-}" = --latency ]; then
     need_root
     echo
-    echo "${b}Latencija (cyclictest 60 s)${n}"
+    echo "${b}$(M "Latency (cyclictest 60 s)" "Latencija (cyclictest 60 s)")${n}"
     cpus=${HW_ISO_CPU:-0}
     cyclictest -q -m -p 95 -i 200 -D 60 -a "$cpus" -t 1 -h 400 --mainaffinity="${HW_HOUSE_CPUS:-0}" 2>/dev/null \
-        | awk '/^# Max Latencies/ {print "  max: " $4 " µs"} /^# Avg Latencies/ {print "  prosek: " $4 " µs"}'
+        | awk -v a="$(M average prosek)" '/^# Max Latencies/ {print "  max: " $4 " µs"} /^# Avg Latencies/ {print "  " a ": " $4 " µs"}'
 fi

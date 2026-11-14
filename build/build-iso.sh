@@ -60,11 +60,11 @@ serial --unit=0 --speed=115200
 terminal_input console serial
 terminal_output console serial
 
-menuentry 'Instaliraj Audio$OS' {
+menuentry 'Install Audio$OS / Instaliraj Audio$OS' {
     linux /live/vmlinuz boot=live quiet systemd.unit=audioos-installer.target efi=runtime console=tty0 console=ttyS0,115200n8
     initrd /live/initrd.img
 }
-menuentry 'Instaliraj Audio$OS (bez quiet, za dijagnostiku)' {
+menuentry 'Install Audio$OS (verbose / dijagnostika)' {
     linux /live/vmlinuz boot=live systemd.unit=audioos-installer.target efi=runtime console=tty0 console=ttyS0,115200n8
     initrd /live/initrd.img
 }

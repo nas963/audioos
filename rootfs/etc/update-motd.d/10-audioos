@@ -1,11 +1,12 @@
-#!/bin/sh
+#!/bin/bash
+. /usr/local/lib/audioos/common.sh
 echo
 echo "  ==========  Audio\$OS  =========="
-echo "  stanje:        audioos-status"
-echo "  podešavanja:   setup   (meni; ili /etc/audioos/audioos.conf -> sudo audioos-apply)"
-echo "  ažuriranje:    sudo audioos-update"
+echo "  $(M "status:        audioos-status" "stanje:        audioos-status")"
+echo "  $(M "settings:      sudo setup   (menu; or /etc/audioos/audioos.conf -> sudo audioos-apply)" "podešavanja:   sudo setup   (meni; ili /etc/audioos/audioos.conf -> sudo audioos-apply)")"
+echo "  $(M "update:        sudo audioos-update" "ažuriranje:    sudo audioos-update")"
 if findmnt -n /media/root-ro >/dev/null 2>&1; then
-echo "  root je samo za čitanje - trajne izmene sistema: sudo audioos-rw"
+echo "  $(M "root is read-only - permanent system changes: sudo audioos-rw" "root je samo za čitanje - trajne izmene sistema: sudo audioos-rw")"
 fi
 echo "  LMS:           http://$(hostname -I | awk '{print $1}'):9000"
 echo

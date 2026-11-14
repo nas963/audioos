@@ -5,7 +5,8 @@
 #   SSH:  ssh -i $WORK/id_test -p 2222 audio@127.0.0.1
 #   LMS:  http://127.0.0.1:9000
 # USB DAC je emuliran (QEMU usb-audio, 48 kHz/16 bit); sve što "svira" upisuje se u
-# $WORK/dac-out.wav, bez mešanja i promene jačine (mixing-engine=off).
+# $WORK/dac-out.wav, bez mešanja i promene jačine (mixing-engine=off). Drugi DAC (DAC2_CARD):
+# $WORK/dac2-out.wav.
 set -euo pipefail
 WORK=${WORK:-/var/tmp/audioos-test}
 BOOT=${BOOT:-kernel}
@@ -15,7 +16,7 @@ FIRMWARE=${FIRMWARE:-uefi}
 NIC=virtio-net-pci; [ "$FIRMWARE" = bios ] && NIC=e1000
 cd "$WORK"
 [ -f pid ] && kill -0 "$(cat pid)" 2>/dev/null && { echo "VM već radi (pid $(cat pid))"; exit 0; }
-rm -f dac-out.wav console.log
+rm -f dac-out.wav dac2-out.wav console.log
 
 if [ "$BOOT" = disk ] && [ "$FIRMWARE" = bios ]; then
     boot=(-drive file=target.img,if=none,format=raw,id=sys0 -device ide-hd,drive=sys0,bus=ide.2,bootindex=0)
@@ -39,6 +40,8 @@ qemu-system-x86_64 \
     -device "$NIC",netdev=n0 \
     -audiodev wav,id=snd0,path="$WORK/dac-out.wav",out.mixing-engine=off \
     -device qemu-xhci,id=xhci -device usb-audio,audiodev=snd0,bus=xhci.0 \
+    -audiodev wav,id=snd1,path="$WORK/dac2-out.wav",out.mixing-engine=off \
+    -device usb-audio,audiodev=snd1,bus=xhci.0 \
     -display none -serial file:console.log \
     -daemonize -pidfile pid
 echo "VM pokrenut (pid $(cat pid), boot=$BOOT). Konzola: $WORK/console.log"

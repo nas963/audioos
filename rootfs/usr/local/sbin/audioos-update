@@ -15,7 +15,7 @@ for a in "$@"; do
     case "$a" in
         --check) CHECK=yes ;;
         all|system|lms|kernel) WHAT=$a ;;
-        *) die "nepoznat argument: $a" ;;
+        *) die "$(M "unknown argument" "nepoznat argument"): $a" ;;
     esac
 done
 [ "$CHECK" = yes ] || need_root
@@ -42,26 +42,26 @@ lms_url() {
 update_lms() {
     local url ver cur deb
     url=$(lms_url)
-    [ -n "$url" ] || die "ne mogu da pronađem LMS paket na lyrion.org"
+    [ -n "$url" ] || die "$(M "cannot find the LMS package on lyrion.org" "ne mogu da pronađem LMS paket na lyrion.org")"
     ver=$(basename "$url" | sed -E 's/^lyrionmusicserver_(.*)_amd64\.deb$/\1/')
     cur=$(dpkg-query -W -f='${Version}' lyrionmusicserver 2>/dev/null || true)
-    echo "LMS: instalirano ${cur:-ništa}, dostupno $ver ($LMS_CHANNEL)"
+    echo "LMS: $(M installed instalirano) ${cur:-$(M none ništa)}, $(M available dostupno) $ver ($LMS_CHANNEL)"
     if [ -n "$cur" ] && dpkg --compare-versions "$cur" ge "$ver" && [ "$LMS_VERSION" = latest ]; then
-        echo "LMS je ažuran."; return 0
+        echo "$(M "LMS is up to date." "LMS je ažuran.")"; return 0
     fi
     [ "$CHECK" = yes ] && return 0
     mkdir -p /var/cache/audioos
     deb=/var/cache/audioos/$(basename "$url")
     curl -fL -m 600 -o "$deb.part" "$url" && mv "$deb.part" "$deb"
-    dpkg-deb --info "$deb" >/dev/null || die "preuzeti paket nije ispravan"
+    dpkg-deb --info "$deb" >/dev/null || die "$(M "downloaded package is invalid" "preuzeti paket nije ispravan")"
     apt-get install -y --allow-downgrades "$deb"
     find /var/cache/audioos -name 'lyrionmusicserver_*.deb' ! -name "$(basename "$deb")" -delete
-    echo "LMS $ver instaliran."
+    echo "LMS $ver $(M installed. instaliran.)"
 }
 
 update_system() {
     if [ "$CHECK" = yes ]; then
-        apt-get update -qq && apt-get -s full-upgrade | grep -E '^Inst' || echo "Sistem je ažuran."
+        apt-get update -qq && apt-get -s full-upgrade | grep -E '^Inst' || M "System is up to date."$'\n' "Sistem je ažuran."$'\n'
         return 0
     fi
     apt-get update
@@ -71,19 +71,19 @@ update_system() {
 }
 
 update_kernel() {
-    [ "$CHECK" = yes ] && { apt-get update -qq; apt-get -s install linux-image-rt-amd64 | grep -E '^Inst' || echo "Kernel je ažuran."; return 0; }
+    [ "$CHECK" = yes ] && { apt-get update -qq; apt-get -s install linux-image-rt-amd64 | grep -E '^Inst' || M "Kernel is up to date."$'\n' "Kernel je ažuran."$'\n'; return 0; }
     apt-mark unhold linux-image-rt-amd64 'linux-image-*-rt-amd64' >/dev/null
     apt-get update
     apt-get install -y linux-image-rt-amd64
     apt-mark hold linux-image-rt-amd64 $(dpkg-query -W -f='${Package}\n' 'linux-image-*-rt-amd64' | grep -v '^linux-image-rt-amd64$') >/dev/null
-    echo "Kernel ažuriran; novi kernel se koristi posle restarta."
+    echo "$(M "Kernel updated; the new kernel is used after reboot." "Kernel ažuriran; novi kernel se koristi posle restarta.")"
 }
 
 # Read-only root: ažuriranje ide u pravi root, aktivno posle restarta.
 if [ "$CHECK" = no ] && overlay_active; then
     in_lower /usr/local/sbin/audioos-update "$@"
     echo
-    echo "Ažuriranje upisano. Aktivira se posle restarta: sudo reboot"
+    echo "$(M "Update written. Active after reboot" "Ažuriranje upisano. Aktivira se posle restarta"): sudo reboot"
     exit 0
 fi
 case "$WHAT" in

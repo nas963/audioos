@@ -6,8 +6,9 @@
 # Automatska instalacija: fajl install.conf na disku sa labelom AUDIOOS-CFG ili
 # na ISO-u (/audioos/install.conf). Promenljive:
 #   PROFILE=n100-ns  DISK=/dev/nvme0n1  AUTO=yes  POWEROFF=yes
-#   SSH_KEY="ssh-ed25519 ..."  PASSWORD=...  SERIAL_CONSOLE=yes
+#   SSH_KEY="ssh-ed25519 ..."  PASSWORD=...  SERIAL_CONSOLE=yes  UI_LANG=en|sr
 # Javni SSH kljuc se uzima i iz /audioos/authorized_keys na ISO-u.
+# Poruke: engleski ili srpski (bez kvacica - konzola), izbor na pocetku.
 set -uo pipefail
 
 SHARE=/usr/local/share/audioos
@@ -17,14 +18,15 @@ T=/mnt/target
 ROOT_SIZE=16G
 MAX_DISK_BYTES=$((2 * 1000 ** 4))   # diskovi veci od 2 TB se ne nude (muzika)
 
-PROFILE=""; DISK=""; AUTO=no; POWEROFF=no; SSH_KEY=""; PASSWORD=""; SERIAL_CONSOLE=no
+UI_LANG=""; PROFILE=""; DISK=""; AUTO=no; POWEROFF=no; SSH_KEY=""; PASSWORD=""; SERIAL_CONSOLE=no
 
+M()    { if [ "${UI_LANG:-en}" = sr ]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
 say()  { echo; echo "==> $*"; }
 fail() {
-    echo; echo "!!! INSTALACIJA NIJE USPELA: $*"
+    echo; echo "!!! $(M "INSTALLATION FAILED" "INSTALACIJA NIJE USPELA"): $*"
     cleanup
     if [ "$AUTO" = yes ]; then sleep 5; systemctl poweroff; exit 1; fi
-    echo "Shell za dijagnostiku (exit = restart instalera)."
+    echo "$(M "Diagnostic shell (exit = restart the installer)." "Shell za dijagnostiku (exit = restart instalera).")"
     bash -i; exit 1
 }
 cleanup() {
@@ -61,13 +63,22 @@ if [ "$AUTO" = yes ]; then
 fi
 
 clear 2>/dev/null
-cat <<'EOF'
- ==================================================
-                 Audio$OS instalacija
- ==================================================
-EOF
-echo " Verzija: $(cat $SHARE/version 2>/dev/null)   CPU: $(nproc) jezgra"
-[ -f "$SQUASH" ] || fail "nema $SQUASH (instaler mora da se pokrene sa ISO-a)"
+# Jezik instalera i instaliranog sistema (UI_LANG iz install.conf ili izbor).
+if [ -z "$UI_LANG" ] && [ "$AUTO" != yes ]; then
+    echo
+    echo "  Language / Jezik:"
+    echo "    1) English"
+    echo "    2) Srpski"
+    n=$(ask "  Choice / Izbor [1]: ")
+    [ "$n" = 2 ] && UI_LANG=sr
+fi
+[ "$UI_LANG" = sr ] || UI_LANG=en
+clear 2>/dev/null
+echo " =================================================="
+echo "                 Audio\$OS $(M installation instalacija)"
+echo " =================================================="
+echo " $(M Version Verzija): $(cat $SHARE/version 2>/dev/null)   CPU: $(nproc) $(M cores jezgra)"
+[ -f "$SQUASH" ] || fail "$(M "missing" "nema") $SQUASH ($(M "the installer must run from the ISO" "instaler mora da se pokrene sa ISO-a"))"
 
 # --- Profil ---
 # Test profili (vm-*) se ne nude u interaktivnom izboru.
@@ -75,21 +86,22 @@ PROFILES=()
 for p in "$SHARE"/profiles/*/; do p=$(basename "$p"); [[ $p == vm-* ]] || PROFILES+=("$p"); done
 ascii() { sed 's/š/s/g;s/Š/S/g;s/č/c/g;s/Č/C/g;s/ć/c/g;s/Ć/C/g;s/ž/z/g;s/Ž/Z/g;s/đ/dj/g;s/Đ/Dj/g'; }
 if [ -z "$PROFILE" ]; then
-    say "Profil masine"
+    say "$(M "Machine profile" "Profil masine")"
     i=1
     for p in "${PROFILES[@]}"; do
         desc=$(sed -n '1s/^# *//p' "$SHARE/profiles/$p/profile.env" | sed 's/^Audio\$OS profil: *//' | ascii)
+        [ "$UI_LANG" = sr ] || desc=$(sed -n 's/^P_DESC_EN="\(.*\)"$/\1/p' "$SHARE/profiles/$p/profile.env" | grep . || echo "$desc")
         printf "  %d) %-10s %s\n" "$i" "$p" "$desc"; i=$((i + 1))
     done
-    printf "  %d) %-10s %s\n" "$i" "generic" "bez profila (DHCP, disk sa muzikom se trazi automatski)"
+    printf "  %d) %-10s %s\n" "$i" "generic" "$(M "no profile (DHCP, music disk found automatically)" "bez profila (DHCP, disk sa muzikom se trazi automatski)")"
     while :; do
-        n=$(ask "Izbor [1]: "); n=${n:-1}
+        n=$(ask "$(M Choice Izbor) [1]: "); n=${n:-1}
         if [ "$n" -ge 1 ] 2>/dev/null && [ "$n" -le ${#PROFILES[@]} ]; then PROFILE=${PROFILES[$((n - 1))]}; break; fi
         [ "$n" = "$i" ] && { PROFILE=generic; break; }
     done
 fi
-[ "$PROFILE" = generic ] || [ -f "$SHARE/profiles/$PROFILE/profile.env" ] || fail "profil $PROFILE ne postoji"
-echo "  profil: $PROFILE"
+[ "$PROFILE" = generic ] || [ -f "$SHARE/profiles/$PROFILE/profile.env" ] || fail "$(M profile profil) $PROFILE $(M "does not exist" "ne postoji")"
+echo "  $(M profile profil): $PROFILE"
 
 # --- Disk ---
 live_disk=$(lsblk -no PKNAME "$(findmnt -no SOURCE $MEDIUM 2>/dev/null)" 2>/dev/null | head -1)
@@ -108,52 +120,52 @@ candidates() {
     done | sort -s -k1,1n | cut -d' ' -f2
 }
 if [ -z "$DISK" ]; then
-    say "Disk za sistem (bice OBRISAN)"
-    echo "  Diskovi veci od 2 TB (muzika) i USB sa kog se instalira se ne prikazuju."
-    echo "  Proveri da nije izabran disk sa muzikom!"
+    say "$(M "System disk (will be ERASED)" "Disk za sistem (bice OBRISAN)")"
+    echo "  $(M "Disks larger than 2 TB (music) and the installation USB are not shown." "Diskovi veci od 2 TB (muzika) i USB sa kog se instalira se ne prikazuju.")"
+    echo "  $(M "Make sure the music disk is not selected!" "Proveri da nije izabran disk sa muzikom!")"
     mapfile -t DISKS < <(candidates)
-    [ ${#DISKS[@]} -gt 0 ] || fail "nema odgovarajuceg diska (24 GB - 2 TB)"
+    [ ${#DISKS[@]} -gt 0 ] || fail "$(M "no suitable disk" "nema odgovarajuceg diska") (24 GB - 2 TB)"
     i=1
     for d in "${DISKS[@]}"; do
         tag=""
         [ "$(lsblk -dno TRAN "$d" | tr -d ' ')" = usb ] && tag+=" [USB]"
-        [ -n "$(lsblk -no FSTYPE "$d" | tr -d '[:space:]')" ] && tag+=" [IMA PODATKE]"
+        [ -n "$(lsblk -no FSTYPE "$d" | tr -d '[:space:]')" ] && tag+=" [$(M "HAS DATA" "IMA PODATKE")]"
         printf "  %d) %-14s %8s  %s%s\n" "$i" "$d" "$(lsblk -dno SIZE "$d")" "$(lsblk -dno MODEL "$d")" "$tag"
         lsblk -no NAME,SIZE,FSTYPE,LABEL "$d" | tail -n +2 | sed 's/^/        /'
         i=$((i + 1))
     done
     while :; do
-        n=$(ask "Izbor [1]: "); n=${n:-1}
+        n=$(ask "$(M Choice Izbor) [1]: "); n=${n:-1}
         [ "$n" -ge 1 ] 2>/dev/null && [ "$n" -le ${#DISKS[@]} ] && { DISK=${DISKS[$((n - 1))]}; break; }
     done
 fi
-[ -b "$DISK" ] || fail "disk $DISK ne postoji"
+[ -b "$DISK" ] || fail "disk $DISK $(M "does not exist" "ne postoji")"
 size=$(lsblk -dbno SIZE "$DISK")
-[ "$size" -le "$MAX_DISK_BYTES" ] || fail "$DISK je veci od 2 TB - odbijam (verovatno disk sa muzikom)"
+[ "$size" -le "$MAX_DISK_BYTES" ] || fail "$DISK $(M "is larger than 2 TB - refusing (probably the music disk)" "je veci od 2 TB - odbijam (verovatno disk sa muzikom)")"
 
 # --- Korisnik ---
 if [ "$AUTO" != yes ]; then
-    say "Korisnik 'audio'"
-    [ -n "$SSH_KEY" ] && echo "  SSH kljuc sa ISO-a: ${SSH_KEY:0:40}..."
+    say "$(M User Korisnik) 'audio'"
+    [ -n "$SSH_KEY" ] && echo "  $(M "SSH key from the ISO" "SSH kljuc sa ISO-a"): ${SSH_KEY:0:40}..."
     while :; do
-        read -r -s -p "  Lozinka (prazno = samo SSH kljuc): " p1; echo
+        read -r -s -p "  $(M "Password (empty = SSH key only)" "Lozinka (prazno = samo SSH kljuc)"): " p1; echo
         if [ -z "$p1" ]; then
             [ -n "$SSH_KEY" ] && break
-            echo "  Nema SSH kljuca na ISO-u - lozinka je obavezna."; continue
+            echo "  $(M "No SSH key on the ISO - a password is required." "Nema SSH kljuca na ISO-u - lozinka je obavezna.")"; continue
         fi
-        read -r -s -p "  Ponovi lozinku: " p2; echo
+        read -r -s -p "  $(M "Repeat password" "Ponovi lozinku"): " p2; echo
         [ "$p1" = "$p2" ] && { PASSWORD=$p1; break; }
-        echo "  Lozinke se ne poklapaju."
+        echo "  $(M "Passwords do not match." "Lozinke se ne poklapaju.")"
     done
 
-    say "Potvrda"
-    echo "  Disk $DISK ($(lsblk -dno SIZE,MODEL "$DISK")) bice POTPUNO OBRISAN."
-    c=$(ask "  Upisi ime diska ($(basename "$DISK")) za potvrdu: ")
-    [ "$c" = "$(basename "$DISK")" ] || fail "potvrda nije tacna - nista nije menjano"
+    say "$(M Confirmation Potvrda)"
+    echo "  Disk $DISK ($(lsblk -dno SIZE,MODEL "$DISK")) $(M "will be COMPLETELY ERASED." "bice POTPUNO OBRISAN.")"
+    c=$(ask "  $(M "Type the disk name" "Upisi ime diska") ($(basename "$DISK")) $(M "to confirm" "za potvrdu"): ")
+    [ "$c" = "$(basename "$DISK")" ] || fail "$(M "confirmation does not match - nothing was changed" "potvrda nije tacna - nista nije menjano")"
 fi
 
 # --- Particije ---
-say "Particionisanje $DISK"
+say "$(M Partitioning Particionisanje) $DISK"
 for p in $(lsblk -lnpo NAME "$DISK" | tail -n +2); do umount "$p" 2>/dev/null; done
 wipefs -af "$DISK" >/dev/null
 sgdisk -Z "$DISK" >/dev/null 2>&1
@@ -166,13 +178,13 @@ partprobe "$DISK" 2>/dev/null; udevadm settle
 part() { lsblk -lnpo NAME,PARTLABEL "$DISK" | awk -v l="$1" '$2 == l {print $1; exit}'; }
 P_EFI=$(part AUDIOOS-EFI); P_ROOT=$(part audioos-root); P_DATA=$(part audioos-data)
 [ -n "$P_EFI" ] && [ -n "$P_ROOT" ] && [ -n "$P_DATA" ] && [ -n "$(part audioos-bios)" ] \
-    || fail "particije nisu napravljene"
+    || fail "$(M "partitions were not created" "particije nisu napravljene")"
 mkfs.vfat -F32 -n AUDIOOS-EFI "$P_EFI" >/dev/null || fail "mkfs EFI"
 mkfs.ext4 -qF -L audioos-root "$P_ROOT" || fail "mkfs root"
 mkfs.ext4 -qF -L audioos-data -m 1 "$P_DATA" || fail "mkfs data"
 
 # --- Kopiranje sistema ---
-say "Kopiranje sistema"
+say "$(M "Copying the system" "Kopiranje sistema")"
 mkdir -p $T
 mount "$P_ROOT" $T || fail "mount root"
 unsquashfs -f -q -d $T "$SQUASH" || fail "unsquashfs"
@@ -190,7 +202,7 @@ UUID=$(uuid "$P_DATA")  /data      ext4  defaults,noatime           0 2
 EOF
 
 # --- Konfiguracija ---
-say "Konfiguracija (profil $PROFILE)"
+say "$(M Configuration Konfiguracija) ($(M profile profil) $PROFILE)"
 in_t() { chroot $T /usr/bin/env -i PATH=/usr/sbin:/usr/bin:/sbin:/bin "$@"; }
 printf '#!/bin/sh\nexit 101\n' > $T/usr/sbin/policy-rc.d; chmod +x $T/usr/sbin/policy-rc.d
 in_t dpkg --purge live-boot live-boot-initramfs-tools live-tools >/dev/null 2>&1
@@ -200,6 +212,7 @@ env_args=()
 [ "$PROFILE" != generic ] && env_args+=(AUDIOOS_PROFILE="$PROFILE")
 [ -n "$SSH_KEY" ] && env_args+=(AUDIOOS_SSH_KEY="$SSH_KEY")
 [ -n "$PASSWORD" ] && env_args+=(AUDIOOS_PASSWORD="$PASSWORD")
+env_args+=(AUDIOOS_UI_LANG="$UI_LANG")
 env_args+=(AUDIOOS_TARGET_CPUS="$(nproc --all)")
 in_t "${env_args[@]}" $SHARE/scripts/configure.sh || fail "configure.sh"
 
@@ -230,32 +243,32 @@ in_t update-initramfs -u -k all >/dev/null || fail "update-initramfs"
 nvram=(); [ -d /sys/firmware/efi/efivars ] || nvram=(--no-nvram)
 if ! in_t grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloader-id=audioos "${nvram[@]}" 2>&1 \
         | grep -v '^Installing for\|^Installation finished'; then :; fi
-in_t efibootmgr 2>/dev/null | grep -qi audioos && echo "  UEFI unos 'audioos' upisan" \
-    || echo "  UEFI unos nije upisan - koristi se rezervna putanja \\EFI\\BOOT\\BOOTX64.EFI"
+in_t efibootmgr 2>/dev/null | grep -qi audioos && echo "  $(M "UEFI entry 'audioos' written" "UEFI unos 'audioos' upisan")" \
+    || echo "  $(M "UEFI entry not written - using the fallback path" "UEFI unos nije upisan - koristi se rezervna putanja") \\EFI\\BOOT\\BOOTX64.EFI"
 [ -f $T/boot/efi/EFI/audioos/grubx64.efi ] || fail "grub-install"
 # Rezervna kopija na standardnoj putanji (ploce koje zaborave NVRAM unos)
 in_t grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable --no-nvram >/dev/null 2>&1
 # BIOS (legacy) boot: GRUB i u MBR (BIOS boot particija). Disk se butuje u oba
 # rezima - npr. VMware VM sa BIOS firmware-om.
 in_t grub-install --target=i386-pc "$DISK" >/dev/null 2>&1 \
-    && echo "  GRUB za BIOS (legacy) upisan" || echo "  GRUB za BIOS nije upisan - disk se butuje samo u UEFI rezimu"
-[ -d /sys/firmware/efi ] || echo "  Instaler je pokrenut u BIOS (legacy) rezimu"
+    && echo "  $(M "GRUB for BIOS (legacy) written" "GRUB za BIOS (legacy) upisan")" || echo "  $(M "GRUB for BIOS not written - the disk boots in UEFI mode only" "GRUB za BIOS nije upisan - disk se butuje samo u UEFI rezimu")"
+[ -d /sys/firmware/efi ] || echo "  $(M "The installer runs in BIOS (legacy) mode" "Instaler je pokrenut u BIOS (legacy) rezimu")"
 in_t update-grub >/dev/null 2>&1 || fail "update-grub"
 rm -f $T/usr/sbin/policy-rc.d
 
-say "Zavrsavanje"
+say "$(M Finishing Zavrsavanje)"
 sync
 cleanup
 echo
-echo " Audio\$OS je instaliran na $DISK (profil $PROFILE)."
+echo " Audio\$OS $(M "is installed on" "je instaliran na") $DISK ($(M profile profil) $PROFILE)."
 if [ "$PROFILE" != generic ]; then
     addr=$(sed -n 's/^P_NET_ADDRESS=//p' "$SHARE/profiles/$PROFILE/profile.env" | cut -d/ -f1)
-    [ -n "$addr" ] && echo " Posle restarta: ssh audio@$addr   LMS: http://$addr:9000"
+    [ -n "$addr" ] && echo " $(M "After reboot" "Posle restarta"): ssh audio@$addr   LMS: http://$addr:9000"
 fi
-[ -z "${addr:-}" ] && echo " Mreza: DHCP - adresu servera (ime 'audioos') nadji u ruteru; LMS je na portu 9000."
+[ -z "${addr:-}" ] && echo " $(M "Network: DHCP - find the server address in the router; LMS is on port 9000." "Mreza: DHCP - adresu servera nadji u ruteru; LMS je na portu 9000.")"
 if [ "$AUTO" = yes ]; then
     [ "$POWEROFF" = yes ] && systemctl poweroff || systemctl reboot
 else
-    read -r -p " Izvadi USB/ISO i pritisni Enter za restart... " _
+    read -r -p " $(M "Remove the USB/ISO and press Enter to reboot..." "Izvadi USB/ISO i pritisni Enter za restart...") " _
     systemctl reboot
 fi

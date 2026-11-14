@@ -58,12 +58,18 @@ for s in audioos-detect audioos-tune audioos-pmqos audioos-squeezelite lyrionmus
     check "servis $s aktivan" r "systemctl is-active --quiet $s"
 done
 check "nema neuspelih servisa"            r '! systemctl --failed --no-legend | grep -q .'
+if [ "$PROFILE" = nuc ]; then
+    check "jezik: srpski (UI_LANG=sr iz instalera)" r 'grep -q "^UI_LANG=sr" /etc/audioos/audioos.conf && /usr/local/sbin/audioos-status | grep -q "Izolovano jezgro"'
+else
+    check "jezik: engleski (podrazumevano)"  r '! grep -q "^UI_LANG=" /etc/audioos/audioos.conf && /usr/local/sbin/audioos-status | grep -q "Isolated core"'
+fi
 
 echo "DAC:"
 check "USB DAC detektovan"                r 'grep -q DAC_PRESENT=yes /run/audioos/dac.env'
 check "squeezelite na izolovanom jezgru"  r 'test "$(taskset -pc $(systemctl show -p MainPID --value audioos-squeezelite) | awk -F": " "{print \$2}")" = '"$SQ_CPU"
 # Izlazna nit nastaje tek kad se plejer poveže sa LMS-om - čekaj do 30 s.
 check "squeezelite ima RT nit"            r 'for i in $(seq 1 15); do ps -L -o rtprio= -p $(systemctl show -p MainPID --value audioos-squeezelite) | grep -qE "[0-9]" && exit 0; sleep 2; done; exit 1'
+check "drugi DAC isključen (DAC2_CARD=off)" r '! systemctl is-active --quiet audioos-squeezelite2 && grep -q DAC_PRESENT=no /run/audioos/dac2.env'
 
 echo "Samba:"
 check "nmbd isključen"                    r '! systemctl is-active --quiet nmbd'
@@ -108,13 +114,30 @@ rpc "" '["players",0,99]' | jq -e --arg m "$mac" '.result.players_loop[]? | sele
 sleep 5
 check "fiksna jačina 100% (bit-perfect)"  test "$(rpc "$mac" '["playerpref","digitalVolumeControl","?"]' | jq -r .result._p2)" = 0
 
-echo "Reprodukcija:"
+echo "Drugi DAC (DAC2_CARD, plejer 2):"
+check "setup: DAC2_CARD=auto, plejer 2 radi" r 'sudo setup --set DAC2_CARD=auto PLAYER2_NAME=Test2 --apply >/dev/null 2>&1; for i in $(seq 1 15); do systemctl is-active --quiet audioos-squeezelite2 && grep -q DAC_PRESENT=yes /run/audioos/dac2.env && exit 0; sleep 2; done; exit 1'
+check "plejeri na različitim DAC-ovima"   r 'test "$(. /run/audioos/dac.env; echo $DAC_ID)" != "$(. /run/audioos/dac2.env; echo $DAC_ID)"'
+check "plejer 2 na izolovanom jezgru"     r 'test "$(taskset -pc $(systemctl show -p MainPID --value audioos-squeezelite2) | awk -F": " "{print \$2}")" = '"$SQ_CPU"
+mac2=$(r '. /usr/local/lib/audioos/common.sh; player_mac 2')
+for _ in $(seq 1 30); do
+    rpc "" '["players",0,99]' | jq -e --arg m "$mac2" '.result.players_loop[]? | select(.playerid==$m and .name=="Test2")' >/dev/null && break
+    sleep 2
+done
+rpc "" '["players",0,99]' | jq -e --arg m "$mac2" '.result.players_loop[]? | select(.playerid==$m and .name=="Test2")' >/dev/null \
+    && ok "plejer 2 (Test2) povezan sa LMS-om" || bad "plejer 2 nije povezan"
+for _ in $(seq 1 30); do [ "$(rpc "$mac2" '["playerpref","digitalVolumeControl","?"]' | jq -r .result._p2)" = 0 ] && break; sleep 2; done
+check "plejer 2: fiksna jačina 100%"      test "$(rpc "$mac2" '["playerpref","digitalVolumeControl","?"]' | jq -r .result._p2)" = 0
+
+echo "Reprodukcija (oba plejera):"
 rpc "$mac" "[\"playlist\",\"play\",\"$TRACK\"]" >/dev/null
+rpc "$mac2" "[\"playlist\",\"play\",\"$TRACK\"]" >/dev/null
 sleep 3
-check "plejer svira"                      test "$(rpc "$mac" '["mode","?"]' | jq -r .result._mode)" = play
+check "plejer 1 svira"                    test "$(rpc "$mac" '["mode","?"]' | jq -r .result._mode)" = play
+check "plejer 2 svira"                    test "$(rpc "$mac2" '["mode","?"]' | jq -r .result._mode)" = play
 r 'cat /proc/asound/card*/pcm0p/sub0/hw_params' | sed 's/^/        /'
 sleep 22
 rpc "$mac" '["stop"]' >/dev/null
+rpc "$mac2" '["stop"]' >/dev/null
 
 if [ "$PROFILE" = vmware ]; then
     echo "Mrežni folder (MUSIC_SHARE):"
@@ -134,9 +157,14 @@ for _ in $(seq 1 60); do kill -0 "$vmpid" 2>/dev/null || break; sleep 1; done
 
 echo "Bit-perfect:"
 if python3 "$REPO/test/bitcompare.py" "$WORK/noise48.wav" "$WORK/dac-out.wav"; then
-    ok "izlaz na DAC je bit-identičan izvoru"
+    ok "izlaz na DAC 1 je bit-identičan izvoru"
 else
-    bad "izlaz se razlikuje od izvora"
+    bad "izlaz na DAC 1 se razlikuje od izvora"
+fi
+if python3 "$REPO/test/bitcompare.py" "$WORK/noise48.wav" "$WORK/dac2-out.wav"; then
+    ok "izlaz na DAC 2 je bit-identičan izvoru"
+else
+    bad "izlaz na DAC 2 se razlikuje od izvora"
 fi
 
 echo

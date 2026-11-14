@@ -1,5 +1,5 @@
 [Unit]
-Description=Audio$OS instalacija (živi sistem sa ISO-a)
+Description=Audio$OS installation (live system from ISO)
 Requires=basic.target
 After=basic.target
 Wants=audioos-installer.service getty@tty2.service

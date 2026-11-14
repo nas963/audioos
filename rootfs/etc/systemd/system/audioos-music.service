@@ -1,5 +1,5 @@
 [Unit]
-Description=Audio$OS - disk sa muzikom (automatski)
+Description=Audio$OS - music disk or network folder
 After=local-fs.target systemd-udevd.service
 Before=lyrionmusicserver.service smbd.service
 

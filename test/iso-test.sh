@@ -14,6 +14,8 @@ REPO=$(cd "$(dirname "$0")/.." && pwd)
 export PROFILE=${PROFILE:-vm-test}
 if [ "$PROFILE" = nuc ]; then export SMP="4,sockets=1,cores=2,threads=2"; else export SMP=4; fi
 export FIRMWARE=uefi; TDISK=/dev/vda; HOST=audioos
+# Jezik: nuc test na srpskom, ostali na engleskom (podrazumevano).
+export TLANG=en; [ "$PROFILE" = nuc ] && TLANG=sr
 if [ "$PROFILE" = vmware ]; then FIRMWARE=bios; TDISK=/dev/sda; HOST=audioos-vm; fi
 WORK=${WORK:-/var/tmp/audioos-test}
 ISO=${ISO:-$REPO/out/$(cat "$REPO/out/LATEST" 2>/dev/null)}
@@ -37,6 +39,7 @@ echo "ISO: $ISO   profil: $PROFILE   CPU: $SMP"
 echo "=== 1. Instalacija ==="
 cat > install.conf <<EOF
 PROFILE=$PROFILE
+UI_LANG=$TLANG
 DISK=$TDISK
 AUTO=yes
 POWEROFF=yes
@@ -62,12 +65,12 @@ timeout 1200 qemu-system-x86_64 -enable-kvm -cpu host -smp "$SMP" -m 2048 -machi
     -drive file="$ISO",media=cdrom,if=none,id=cd0 -device ide-cd,drive=cd0,bootindex=0 \
     -display none -serial file:install.log -no-reboot
 echo "  instalacija trajala $(( $(date +%s) - start )) s"
-grep -a -E '^==>|INSTALACIJA NIJE|je instaliran|UEFI unos' install.log | sed 's/^/  | /'
-if grep -aq 'je instaliran' install.log; then ok "instaler završio"; else bad "instaler nije završio"; tail -40 install.log; exit 1; fi
+grep -a -E '^==>|INSTALACIJA NIJE|INSTALLATION FAILED|je instaliran|is installed on|UEFI unos|UEFI entry' install.log | sed 's/^/  | /'
+if grep -aqE 'je instaliran|is installed on' install.log; then ok "instaler završio"; else bad "instaler nije završio"; tail -40 install.log; exit 1; fi
 if [ "$FIRMWARE" = bios ]; then
-    check "GRUB za BIOS upisan"                 grep -aq "GRUB za BIOS (legacy) upisan" install.log
+    check "GRUB za BIOS upisan"                 grep -aqE "GRUB za BIOS (legacy) upisan|GRUB for BIOS (legacy) written" install.log
 else
-    check "UEFI boot unos upisan"               grep -aq "UEFI unos 'audioos' upisan" install.log
+    check "UEFI boot unos upisan"               grep -aqE "UEFI unos 'audioos' upisan|UEFI entry 'audioos' written" install.log
 fi
 
 echo "=== 2. Boot sa diska ($FIRMWARE + GRUB) ==="

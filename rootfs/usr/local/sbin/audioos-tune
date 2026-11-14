@@ -1,11 +1,10 @@
 #!/bin/bash
 # Audio$OS - podešavanja sistema za reprodukciju (pri bootu i posle promene DAC-a).
 #   audioos-tune          sve
-#   audioos-tune irq      samo prekidi USB kontrolera DAC-a
+#   audioos-tune irq      samo prekidi USB kontrolera DAC-ova (plejer 1 i 2)
 set -u
 . /usr/local/lib/audioos/common.sh
 audioos_load_config
-[ -r "$AUDIOOS_RUN/dac.env" ] && . "$AUDIOOS_RUN/dac.env"
 
 tune_cpu() {
     local g
@@ -47,10 +46,20 @@ tune_disks() {
     done
 }
 
-# IRQ (i IRQ nit, sa threadirqs/RT kernelom) USB kontrolera DAC-a -> izolovano jezgro, visok prioritet.
+# IRQ (i IRQ nit, sa threadirqs/RT kernelom) USB kontrolera DAC-ova -> izolovano jezgro, visok prioritet.
 tune_irq() {
-    [ "${DAC_PRESENT:-no}" = yes ] && [ -n "${DAC_USB_CONTROLLER:-}" ] || return 0
-    local pci=/sys/bus/pci/devices/$DAC_USB_CONTROLLER irqs="" irq pid
+    local e ctrls="" c all=""
+    for e in "$AUDIOOS_RUN/dac.env" "$AUDIOOS_RUN/dac2.env"; do
+        [ -r "$e" ] || continue
+        # shellcheck source=/dev/null
+        c=$(. "$e"; [ "${DAC_PRESENT:-no}" = yes ] && echo "${DAC_USB_CONTROLLER:-}")
+        [ -n "$c" ] && [[ " $ctrls " != *" $c "* ]] && ctrls+=" $c"
+    done
+    for c in $ctrls; do all+=$(tune_irq_ctrl "$c")" "; done
+    echo "$all" > "$AUDIOOS_RUN/dac-irqs"
+}
+tune_irq_ctrl() {
+    local pci=/sys/bus/pci/devices/$1 irqs="" irq pid
     if [ -d "$pci/msi_irqs" ]; then irqs=$(ls "$pci/msi_irqs"); else irqs=$(cat "$pci/irq"); fi
     for irq in $irqs; do
         [ -n "${HW_ISO_CPU:-}" ] && [ -e "/proc/irq/$irq/smp_affinity_list" ] \
@@ -60,12 +69,12 @@ tune_irq() {
             [ -n "${HW_ISO_CPU:-}" ] && taskset -pc "$HW_ISO_CPU" "$pid" >/dev/null 2>&1
         done
     done
-    echo "$irqs" | tr '\n' ' ' > "$AUDIOOS_RUN/dac-irqs"
+    echo "$irqs" | tr '\n' ' '
 }
 
 case "${1:-all}" in
     irq) tune_irq ;;
     all) tune_cpu; tune_usb; tune_disks; tune_irq ;;
-    *) die "upotreba: audioos-tune [all|irq]" ;;
+    *) die "$(M usage upotreba): audioos-tune [all|irq]" ;;
 esac
 exit 0

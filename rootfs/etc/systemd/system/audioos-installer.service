@@ -1,5 +1,5 @@
 [Unit]
-Description=Audio$OS instaler
+Description=Audio$OS installer
 After=systemd-udev-settle.service local-fs.target systemd-user-sessions.service
 Wants=systemd-udev-settle.service
 Conflicts=getty@tty1.service

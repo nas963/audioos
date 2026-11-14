@@ -1,5 +1,5 @@
 [Unit]
-Description=Audio$OS - lokalni plejer (squeezelite -> USB DAC)
+Description=Audio$OS - local player 1 (squeezelite -> USB DAC)
 After=audioos-detect.service sound.target network-online.target lyrionmusicserver.service
 Wants=network-online.target
 

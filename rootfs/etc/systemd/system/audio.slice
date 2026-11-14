@@ -1,5 +1,5 @@
 [Unit]
-Description=Audio$OS - reprodukcija (izolovano jezgro)
+Description=Audio$OS - playback (isolated core)
 Before=slices.target
 
 [Slice]

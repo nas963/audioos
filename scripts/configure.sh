@@ -6,12 +6,12 @@
 #
 # Promenljive okruženja (imaju prednost nad profilom):
 #   AUDIOOS_PROFILE, AUDIOOS_SSH_KEY, AUDIOOS_PASSWORD, AUDIOOS_MUSIC_SPEC,
-#   AUDIOOS_HOSTNAME, AUDIOOS_TARGET_CPUS
+#   AUDIOOS_HOSTNAME, AUDIOOS_TARGET_CPUS, AUDIOOS_UI_LANG (en|sr)
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")/.." && pwd)
-die() { echo "GREŠKA: $*" >&2; exit 1; }
-[ "$(id -u)" -eq 0 ] || die "pokreni kao root"
+die() { echo "ERROR: $*" >&2; exit 1; }
+[ "$(id -u)" -eq 0 ] || die "run as root"
 
 # --- Profil ---
 P_NAME=""; P_HOSTNAME=""; P_TARGET_CPUS=""; P_MUSIC_SPEC=""; P_MUSIC_MOUNT=""
@@ -19,7 +19,7 @@ P_LMS_MEDIADIRS=""; P_LMS_PLAYLISTDIR=""; P_NET_ADDRESS=""; P_NET_GATEWAY=""; P_
 PROFILE_DIRS=()
 load_profile() {
     local d=$HERE/profiles/$1 base
-    [ -f "$d/profile.env" ] || die "profil '$1' ne postoji ($d/profile.env)"
+    [ -f "$d/profile.env" ] || die "profile '$1' does not exist ($d/profile.env)"
     base=$(sed -n 's/^P_BASE=//p' "$d/profile.env" | tr -d '"'"'")
     [ -n "$base" ] && load_profile "$base"
     # shellcheck source=/dev/null
@@ -37,7 +37,7 @@ PLAYLIST_DIR=${P_LMS_PLAYLISTDIR:-/srv/playlists}
 LMS_MEDIADIRS=${P_LMS_MEDIADIRS:-$MUSIC_DIR}
 export AUDIOOS_TARGET_CPUS=${AUDIOOS_TARGET_CPUS:-$P_TARGET_CPUS}
 [ -n "$AUDIOOS_TARGET_CPUS" ] || unset AUDIOOS_TARGET_CPUS
-echo "Profil: ${P_NAME:-generic}  hostname: $HOSTNAME_NEW  muzika: $MUSIC_DIR"
+echo "Profile: ${P_NAME:-generic}  hostname: $HOSTNAME_NEW  music: $MUSIC_DIR"
 
 # --- Fajlovi profila (npr. smb.conf) ---
 for d in "${PROFILE_DIRS[@]}"; do
@@ -46,11 +46,15 @@ done
 mkdir -p /etc/audioos
 echo "${P_NAME:-generic}" > /etc/audioos/profile
 if ! grep -q '^MUSIC_DIR=' /etc/audioos/audioos.conf 2>/dev/null; then
-    printf '\n# iz profila %s\nMUSIC_DIR=%s\n' "${P_NAME:-generic}" "$MUSIC_DIR" >> /etc/audioos/audioos.conf
+    printf '\n# from profile %s\nMUSIC_DIR=%s\n' "${P_NAME:-generic}" "$MUSIC_DIR" >> /etc/audioos/audioos.conf
 fi
 # Profil ne zadaje disk sa muzikom: traži se automatski pri svakom bootu (audioos-music-mount).
 if [ -z "$MUSIC_SPEC" ] && ! grep -q '^MUSIC_AUTO=' /etc/audioos/audioos.conf 2>/dev/null; then
-    printf 'MUSIC_AUTO=yes          # najveći ext4/xfs/btrfs/exFAT/NTFS disk koji nije sistemski\n' >> /etc/audioos/audioos.conf
+    printf 'MUSIC_AUTO=yes          # largest non-system ext4/xfs/btrfs/exFAT/NTFS disk\n' >> /etc/audioos/audioos.conf
+fi
+# Jezik menija i poruka (instaler: Language / Jezik).
+if [ "${AUDIOOS_UI_LANG:-}" = sr ] && ! grep -q '^UI_LANG=' /etc/audioos/audioos.conf 2>/dev/null; then
+    echo 'UI_LANG=sr' >> /etc/audioos/audioos.conf
 fi
 # Putanje koje moraju preživeti restart (read-only root): <podfolder na /data> <putanja>
 cat > /etc/audioos/persist.list <<EOF
@@ -71,7 +75,7 @@ EOF
 
 if [ -n "$P_NET_ADDRESS" ]; then
     {
-        echo "# Audio\$OS - statička adresa (profil $P_NAME)"
+        echo "# Audio\$OS - static address (profile $P_NAME)"
         echo "[Match]"
         echo "Name=en* eth*"
         echo
@@ -126,6 +130,6 @@ fi
 chown -R squeezeboxserver:nogroup /var/lib/squeezeboxserver 2>/dev/null || true
 # LMS drop-in (zavisnost od diska sa muzikom) pravi audioos-apply ispod.
 
-testparm -s /etc/samba/smb.conf >/dev/null 2>&1 || die "smb.conf nije ispravan (testparm)"
+testparm -s /etc/samba/smb.conf >/dev/null 2>&1 || die "smb.conf is not valid (testparm)"
 /usr/local/sbin/audioos-apply --offline
-echo "Audio\$OS konfiguracija primenjena (profil: ${P_NAME:-generic}). Kernel: $(cat /etc/audioos/cmdline)"
+echo "Audio\$OS configuration applied (profile: ${P_NAME:-generic}). Kernel: $(cat /etc/audioos/cmdline)"

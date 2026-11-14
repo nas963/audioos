@@ -1,5 +1,5 @@
 [Unit]
-Description=Audio$OS - ograničenje C-stanja CPU-a (PM QoS)
+Description=Audio$OS - CPU C-state limit (PM QoS)
 DefaultDependencies=no
 After=local-fs.target
 Before=sysinit.target

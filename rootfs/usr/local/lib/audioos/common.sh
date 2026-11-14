@@ -8,9 +8,15 @@ AUDIOOS_RUN=/run/audioos
 LMS_URL_BASE=http://127.0.0.1:9000
 LMS_SERVICE=lyrionmusicserver.service
 
+# Jezik poruka: UI_LANG=en|sr (audioos.conf). M "English" "Srpski" bira tekst;
+# L "English|Srpski" isto, za tekstove sa oba jezika u jednom stringu.
+UI_LANG=${UI_LANG:-$(sed -n -E "s/^UI_LANG=['\"]?([a-z]+).*/\1/p" "$AUDIOOS_CONF" 2>/dev/null | tail -1)}
+M() { if [ "${UI_LANG:-en}" = sr ]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
+L() { if [ "${UI_LANG:-en}" = sr ]; then printf '%s' "${1#*|}"; else printf '%s' "${1%%|*}"; fi; }
+
 log()  { echo "audioos: $*" >&2; }
-die()  { log "GREŠKA: $*"; exit 1; }
-need_root() { [ "$(id -u)" -eq 0 ] || die "pokreni sa sudo"; }
+die()  { log "$(M ERROR GREŠKA): $*"; exit 1; }
+need_root() { [ "$(id -u)" -eq 0 ] || die "$(M "run with sudo" "pokreni sa sudo")"; }
 
 audioos_load_config() {
     # shellcheck source=/dev/null
@@ -104,10 +110,11 @@ housekeeping_cpus() {
 # Normalizovana lista za poređenje ("2-3" i "2,3" -> "2,3").
 cpulist_norm() { cpulist_expand "$1" | tr ' ' ','; }
 
-# Stabilna MAC adresa lokalnog plejera (LMS ga pamti posle restarta).
+# Stabilna MAC adresa lokalnog plejera (LMS ga pamti posle restarta). player_mac 2 = drugi DAC.
 player_mac() {
-    local h
-    h=$( { cat /etc/machine-id 2>/dev/null; echo audioos-player; } | sha256sum | cut -c1-10)
+    local h s=""
+    [ "${1:-1}" = 1 ] || s=$1
+    h=$( { cat /etc/machine-id 2>/dev/null; echo "audioos-player$s"; } | sha256sum | cut -c1-10)
     echo "02:${h:0:2}:${h:2:2}:${h:4:2}:${h:6:2}:${h:8:2}"
 }
 
@@ -130,7 +137,7 @@ overlay_active() { [ -z "${AUDIOOS_IN_LOWER:-}" ] && findmnt -n "$AUDIOOS_LOWER"
 in_lower() {
     if ! overlay_active; then "$@"; return; fi
     local L=$AUDIOOS_LOWER m sub path rc mounted=()
-    mount -o remount,rw "$L" || die "ne mogu da otvorim root za pisanje"
+    mount -o remount,rw "$L" || die "$(M "cannot open root for writing" "ne mogu da otvorim root za pisanje")"
     for m in /proc /sys /dev /dev/pts /run /data /boot/efi; do
         mountpoint -q "$m" || continue
         mount --bind "$m" "$L$m" && mounted=("$L$m" "${mounted[@]}")
@@ -146,6 +153,6 @@ in_lower() {
     chroot "$L" /usr/bin/env AUDIOOS_IN_LOWER=1 "$@" || rc=$?
     for m in "${mounted[@]}"; do umount "$m" 2>/dev/null || umount -l "$m"; done
     sync
-    mount -o remount,ro "$L" 2>/dev/null || log "upozorenje: root ostaje otvoren za pisanje do restarta"
+    mount -o remount,ro "$L" 2>/dev/null || log "$(M "warning: root stays writable until reboot" "upozorenje: root ostaje otvoren za pisanje do restarta")"
     return $rc
 }

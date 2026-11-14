@@ -1,5 +1,5 @@
 [Unit]
-Description=Audio$OS - noćni restart (ako ništa ne svira)
+Description=Audio$OS - nightly reboot (if nothing is playing)
 
 [Service]
 Type=oneshot

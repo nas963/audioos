@@ -4,9 +4,9 @@
 . /usr/local/lib/audioos/common.sh
 audioos_load_config
 if [ "$PMQOS_LATENCY_US" = off ]; then
-    log "PM QoS isključen"; exec sleep infinity
+    log "$(M "PM QoS off" "PM QoS isključen")"; exec sleep infinity
 fi
-exec 3> /dev/cpu_dma_latency || die "ne mogu da otvorim /dev/cpu_dma_latency"
+exec 3> /dev/cpu_dma_latency || die "$(M "cannot open" "ne mogu da otvorim") /dev/cpu_dma_latency"
 printf '0x%08x' "$PMQOS_LATENCY_US" >&3
-log "C-stanja ograničena na latenciju buđenja <= ${PMQOS_LATENCY_US} µs"
+log "$(M "C-states limited to wake-up latency" "C-stanja ograničena na latenciju buđenja") <= ${PMQOS_LATENCY_US} µs"
 exec sleep infinity

@@ -1,5 +1,5 @@
 [Unit]
-Description=Audio$OS - podešavanja za reprodukciju
+Description=Audio$OS - playback tuning
 After=audioos-detect.service
 
 [Service]

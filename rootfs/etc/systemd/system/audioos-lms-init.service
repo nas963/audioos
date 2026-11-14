@@ -1,6 +1,6 @@
 [Unit]
-Description=Audio$OS - bit-perfect podešavanje lokalnog plejera u LMS-u
-After=lyrionmusicserver.service audioos-squeezelite.service
+Description=Audio$OS - bit-perfect setup of local players in LMS
+After=lyrionmusicserver.service audioos-squeezelite.service audioos-squeezelite2.service
 Wants=lyrionmusicserver.service
 
 [Service]

@@ -11,8 +11,8 @@ playing() {
 }
 
 for _ in $(seq 1 18); do
-    if playing; then log "nešto svira, restart odložen 10 min"; sleep 600; else break; fi
+    if playing; then log "$(M "something is playing, reboot postponed 10 min" "nešto svira, restart odložen 10 min")"; sleep 600; else break; fi
 done
-if playing; then log "i dalje svira posle 3 h, restart preskočen"; exit 0; fi
-log "noćni restart"
+if playing; then log "$(M "still playing after 3 h, reboot skipped" "i dalje svira posle 3 h, restart preskočen")"; exit 0; fi
+log "$(M "nightly reboot" "noćni restart")"
 systemctl reboot

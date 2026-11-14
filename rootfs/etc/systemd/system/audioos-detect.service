@@ -1,8 +1,8 @@
 [Unit]
-Description=Audio$OS - detekcija hardvera i DAC-a
+Description=Audio$OS - hardware and DAC detection
 After=systemd-udev-settle.service systemd-udev-trigger.service local-fs.target
 Wants=systemd-udev-trigger.service
-Before=audioos-squeezelite.service audioos-tune.service lyrionmusicserver.service
+Before=audioos-squeezelite.service audioos-squeezelite2.service audioos-tune.service lyrionmusicserver.service
 
 [Service]
 Type=oneshot

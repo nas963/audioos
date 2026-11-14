@@ -26,11 +26,11 @@ if [ -n "${MUSIC_SHARE:-}" ]; then
         sleep 2
     done
     if [ $ok = yes ]; then
-        log "mrežni folder sa muzikom: $MUSIC_SHARE -> $MUSIC_DIR"
+        log "$(M "network music folder" "mrežni folder sa muzikom"): $MUSIC_SHARE -> $MUSIC_DIR"
         printf 'MUSIC_DEV_FOUND=%s\nMUSIC_FS=cifs\n' "$MUSIC_SHARE" > "$AUDIOOS_RUN/music.env"
         if systemctl is-active --quiet "$LMS_SERVICE" && lms_up; then lms_rpc "" '["rescan"]' >/dev/null; fi
     else
-        log "mrežni folder $MUSIC_SHARE nije montiran: $err"
+        log "$(M "network folder not mounted" "mrežni folder nije montiran"): $MUSIC_SHARE: $err"
         rm -f "$AUDIOOS_RUN/music.env"
     fi
     exit 0
@@ -42,7 +42,7 @@ fi
 if mountpoint -q "$MUSIC_DIR"; then
     src=$(findmnt -no SOURCE "$MUSIC_DIR")
     if [ -b "$src" ]; then exit 0; fi
-    log "disk sa muzikom ($src) više ne postoji - odmontiravam $MUSIC_DIR"
+    log "$(M "music disk ($src) is gone - unmounting" "disk sa muzikom ($src) više ne postoji - odmontiravam") $MUSIC_DIR"
     umount -l "$MUSIC_DIR"
     rm -f "$AUDIOOS_RUN/music.env"
 fi
@@ -82,7 +82,7 @@ for _ in $(seq 1 15); do
     [ "${1:-}" = --now ] && break
     sleep 1
 done
-[ -n "$dev" ] || { log "disk sa muzikom nije pronađen (MUSIC_AUTO)"; exit 0; }
+[ -n "$dev" ] || { log "$(M "music disk not found" "disk sa muzikom nije pronađen") (MUSIC_AUTO)"; exit 0; }
 
 case "$fs" in
     exfat) opts=(-t exfat -o noatime,uid=65534,gid=65534,umask=000) ;;
@@ -92,10 +92,10 @@ esac
 if ! mount "${opts[@]}" "$dev" "$MUSIC_DIR"; then
     # NTFS koji Windows nije uredno zatvorio ntfs3 ne otvara za pisanje - bar za čitanje.
     [ "$fs" = ntfs ] && mount -t ntfs3 -o ro,noatime,uid=65534,gid=65534,umask=000 "$dev" "$MUSIC_DIR" \
-        && log "NTFS montiran samo za čitanje (u Windows-u pokreni chkdsk)" \
-        || { log "montiranje $dev ($fs) nije uspelo"; exit 0; }
+        && log "$(M "NTFS mounted read-only (run chkdsk in Windows)" "NTFS montiran samo za čitanje (u Windows-u pokreni chkdsk)")" \
+        || { log "$(M "mounting failed" "montiranje nije uspelo"): $dev ($fs)"; exit 0; }
 fi
-log "disk sa muzikom: $dev ($fs) -> $MUSIC_DIR"
+log "$(M "music disk" "disk sa muzikom"): $dev ($fs) -> $MUSIC_DIR"
 printf 'MUSIC_DEV_FOUND=%s\nMUSIC_FS=%s\n' "$dev" "$fs" > "$AUDIOOS_RUN/music.env"
 
 # Disk uključen posle starta LMS-a: neka LMS ponovo pregleda biblioteku.

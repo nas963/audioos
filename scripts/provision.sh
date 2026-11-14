@@ -127,7 +127,7 @@ systemctl disable nmbd.service samba-ad-dc.service 2>/dev/null || true
 systemctl mask nmbd.service samba-ad-dc.service
 systemctl enable systemd-networkd.service ssh.service chrony.service smbd.service wsdd2.service \
     audioos-pmqos.service audioos-detect.service audioos-tune.service audioos-music.service \
-    audioos-squeezelite.service audioos-lms-init.service lyrionmusicserver.service
+    audioos-squeezelite.service audioos-squeezelite2.service audioos-lms-init.service lyrionmusicserver.service
 systemctl enable systemd-networkd-wait-online.service 2>/dev/null || true
 # Hardverski watchdog: restart ako se sistem zamrzne.
 mkdir -p /etc/systemd/system.conf.d

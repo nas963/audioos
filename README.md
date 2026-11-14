@@ -51,6 +51,25 @@ bash tools/vendor-audiocd.sh /c/AI/Roon/CD-plugin
 
 Ofset drajva (AccurateRip) se podešava u podešavanjima plugina; za ASUS SDRW-08U7M-U je +6.
 
+## Dva DAC-a
+
+Pored glavnog DAC-a može da radi i drugi (npr. USB -> S/PDIF konverter). Svaki je poseban
+plejer u LMS-u, sa svojim imenom: mogu da sviraju različitu muziku ili sinhronizovano.
+Uključuje se u `setup` -> Drugi DAC: `auto` (druga USB zvučna kartica) ili kartica sa liste.
+Sa dva DAC-a izaberi kartice po imenu (i za plejer 1), da se plejeri ne zamene ako se
+DAC-ovi posle restarta jave drugim redom. Za S/PDIF konverter: DSD `dop` samo ako DAC iza
+njega podržava DoP, inače `off`. Oba plejera rade na izolovanom jezgru; baferi, upsampling
+i RT prioritet su zajednički.
+
+```bash
+sudo setup --set DAC2_CARD=auto PLAYER2_NAME=Dnevna --apply
+```
+
+## Jezik
+
+Meniji i poruke sistema su na engleskom ili srpskom. Jezik se bira na početku instalacije
+(Language / Jezik), a kasnije u `setup` -> Language / Jezik (`UI_LANG=en|sr`).
+
 ## ISO i instalacija
 
 Pravljenje (WSL2 Debian, ~5 min), sa tvojim javnim SSH ključem ugrađenim u ISO:
@@ -114,10 +133,11 @@ ili uneto pri instalaciji – i ono što je u profilu `nuc` ostalo prazno:
 | Meni | Podešavanja |
 |---|---|
 | Plejer i DAC | ime plejera, DAC (lista priključenih kartica), DSD, frekvencije, upsampling, baferi, RT prioritet |
+| Drugi DAC (plejer 2) | drugi DAC (isključen, auto ili kartica sa liste), ime plejera, DSD, frekvencije |
 | Procesor i latencija | izolovano jezgro (lista jezgara), Hyper-Threading par, governor, C-stanja, IRQ prioritet, zaštite |
 | Muzika i diskovi | folder i disk sa muzikom (lista diskova) ili mrežni folder (SMB), HDD spavanje, CD rip-ovi, LMS biblioteka |
 | Mreža i deljenje | ime servera, DHCP / statička adresa, Samba uključena, uređivanje smb.conf |
-| Sistem i održavanje | read-only root, noćni restart, vremenska zona, LMS kanal i verzija |
+| Sistem i održavanje | jezik (English / srpski), read-only root, noćni restart, vremenska zona, LMS kanal i verzija |
 | Korisnik i pristup | lozinka, SSH ključevi, prijava samo ključem |
 
 Izmene se prikazuju kao `[* nesačuvano]`, a upisuju se tek na **Primeni izmene**: u

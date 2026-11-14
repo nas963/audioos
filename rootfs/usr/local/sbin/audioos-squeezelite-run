@@ -1,10 +1,13 @@
 #!/bin/bash
 # Audio$OS - pokreće squeezelite sa argumentima iz audioos-dac-detect.
+#   audioos-squeezelite-run      plejer 1 (squeezelite.args)
+#   audioos-squeezelite-run 2    plejer 2, drugi DAC (squeezelite2.args)
 # Jezgro određuje audio.slice (izolovano jezgro), prioritet -p iz konfiguracije.
 set -u
-args_file=/run/audioos/squeezelite.args
+sfx=${1:-}; [ "$sfx" = 1 ] && sfx=""
+args_file=/run/audioos/squeezelite$sfx.args
 if [ ! -s "$args_file" ]; then
-    echo "audioos: nema DAC-a, squeezelite se ne pokreće" >&2
+    echo "audioos: no DAC for player ${1:-1}, squeezelite not started" >&2
     exit 0
 fi
 eval "args=( $(cat "$args_file") )"
