@@ -44,7 +44,7 @@ ISO sadrži plugin AudioCD za Lyrion (Play sa diska iz RAM keša, rip u FLAC sa
 cyanrip-om i AccurateRip-om, metapodaci iz MusicBrainz/GnuDB/CD-Text). Rip-ovi idu u
 `CD_RIPS_DIR` (`/data/CD-Rips`, Samba deljenje `CD-Rips`). Plugin se razvija u posebnom
 repozitorijumu; kopija za ISO je u `vendor/audiocd` (verzija u `vendor/audiocd/VERSION`).
-Osvežavanje na poslednji commit plugina, pa novi ISO:
+Osvežavanje na poslednje izdanje plugina (tag vX.Y.Z, verzija se upisuje u plugin), pa novi ISO:
 
 ```bash
 bash tools/vendor-audiocd.sh /c/AI/Roon/CD-plugin

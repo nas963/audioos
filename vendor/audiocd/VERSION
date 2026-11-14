@@ -1,4 +1,4 @@
-commit=c3f606f
-date=2026-11-13
-subject=Istorija: trajanje ripa (started u istoriji i markeru, prikaz na stranici)
-plugin_version=0.1.0
+commit=2b213b5
+date=2026-11-14
+subject=Paket nosi vreme pravljenja, da LMS osvezi kes stringova
+plugin_version=1.0.2

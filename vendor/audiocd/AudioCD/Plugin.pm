@@ -48,7 +48,7 @@ use Plugins::AudioCD::Ripper;
 use Plugins::AudioCD::State;
 use Plugins::AudioCD::Tools;
 
-our $VERSION = '0.1.0';
+our $VERSION = '1.0.2';
 
 use constant HELPER_POLL   => 2;     # s, polling drajva u pomocnom procesu (rezerva za udev)
 use constant SYNC_INTERVAL => 1;     # s, pauza pomocnika prati zauzet drajv (i odlozena provera)
