@@ -33,6 +33,7 @@ profiles/<ime>/             sve specifično za jednu mašinu (disk, mreža, LMS 
 vendor/audiocd/             CD plugin za Lyrion (kopija, tools/vendor-audiocd.sh)
 vendor/castnowplaying/      Cast plugin za Lyrion (kopija, tools/vendor-castnowplaying.sh)
 vendor/unifiedmusic/        Unified Music plugin (kopija, tools/vendor-unifiedmusic.sh)
+vendor/sr11bridge/          izmenjeni UPnP bridge za FiiO SR11 (kopija, tools/vendor-sr11bridge.sh)
 scripts/provision.sh        Debian 13 -> Audio$OS: paketi, LMS, CD i Cast plugin, servisi (treba internet)
 scripts/configure.sh        primena profila, bez interneta (koristi i instaler)
 build/build-iso.sh          instalacioni ISO
@@ -93,6 +94,27 @@ poslednje izdanje (tag) ili HEAD, pa novi ISO:
 
 ```bash
 bash tools/vendor-unifiedmusic.sh /c/AI/Roon/UnifiedMusic-public
+```
+
+## SR11 UPnP bridge
+
+ISO sadrži izmenjeni UPnP/DLNA bridge za FiiO SR11 (squeeze2upnp + `sr11_bridge.patch`,
+`vendor/sr11bridge`). Sa `SR11_BRIDGE=on` (podrazumevano) `audioos-sr11-bridge`:
+- zamenjuje program UPnPBridge plugina (`squeeze2upnp-linux-x86_64` i `-static`; original se čuva
+  kao `.orig`), **samo ako je plugin verzija na kojoj je bridge izgrađen** (3.4.10),
+- u `upnpbridge.xml`, u blok uređaja čiji naziv sadrži „SR11", dodaje SR11 opcije koje nedostaju
+  (`sr11_xml.py`; postojeće vrednosti se ne diraju, pravi se rezervna kopija),
+- to proverava pri **svakom startu LMS-a**, pa i posle ažuriranja plugina koje vrati original.
+
+Kad izađe nova verzija UPnPBridge plugina, ostaje original, a `setup` / `audioos-sr11-bridge status`
+javlja da bridge treba ponovo izgraditi. SR11 se u `upnpbridge.xml` pojavi tek kad ga bridge
+pronađe u mreži; opcije se tada dodaju pri sledećem startu LMS-a, ili odmah:
+`sudo setup` -> Mreža i deljenje -> SR11 bridge sada (ili `sudo audioos-sr11-bridge`).
+`SR11_BRIDGE=off` vraća originalni plugin. Preporučene ostale vrednosti za SR11 (mode, codecs,
+sample rate...) su u `vendor/sr11bridge/README.md`. Osvežavanje posle nove izgradnje bridge-a:
+
+```bash
+bash tools/vendor-sr11bridge.sh /c/AI/Roon/sr11-bridge
 ```
 
 ## Dva DAC-a
@@ -175,6 +197,7 @@ na `/data`: LMS (baza, podešavanja, plugin-i), `/etc/audioos`, `/home`, plejlis
 | `audioos-dac-detect` | ponovo detektuj DAC (radi i sam, kad se DAC uključi) |
 | `sudo audioos-rw [komanda]` | trajne izmene sistema dok je root read-only |
 | `sudo audioos-lms-plugins` | instalira LMS plugine sa liste `LMS_PLUGINS` koji nedostaju (`--list`: stanje) |
+| `sudo audioos-sr11-bridge [status]` | SR11 UPnP bridge: primeni `SR11_BRIDGE` (bridge i SR11 opcije) ili prikaži stanje |
 
 Sva podešavanja i njihove podrazumevane vrednosti: `/usr/local/lib/audioos/defaults.conf`.
 
@@ -189,7 +212,7 @@ ili uneto pri instalaciji – i ono što je u profilu `nuc` ostalo prazno:
 | Drugi DAC (plejer 2) | drugi DAC (isključen, auto ili kartica sa liste), ime plejera, DSD, frekvencije |
 | Procesor i latencija | izolovano jezgro (lista jezgara), Hyper-Threading par, governor, C-stanja, IRQ prioritet, zaštite |
 | Muzika i diskovi | folder i disk sa muzikom (lista diskova) ili mrežni folder (SMB), HDD spavanje, CD rip-ovi, LMS biblioteka |
-| Mreža i deljenje | ime servera, DHCP / statička adresa, Samba uključena, uređivanje smb.conf |
+| Mreža i deljenje | ime servera, DHCP / statička adresa, Samba uključena, uređivanje smb.conf, SR11 UPnP bridge (uključen, stanje, primeni odmah) |
 | Sistem i održavanje | jezik (English / srpski), read-only root, noćni restart, vremenska zona, LMS kanal i verzija |
 | Korisnik i pristup | lozinka, SSH ključevi, prijava samo ključem |
 

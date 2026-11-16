@@ -15,10 +15,11 @@ tune_cpu() {
     if [ -n "${HW_ISO_CPU:-}" ]; then
         local i mask=0
         for i in $(cpulist_expand "$HW_HOUSE_CPUS"); do mask=$(( mask | (1 << i) )); done
-        echo "$HW_HOUSE_CPUS" > /proc/irq/default_smp_affinity_list 2>/dev/null \
-            || printf '%x' "$mask" > /proc/irq/default_smp_affinity 2>/dev/null
+        # 2>/dev/null pre > : i greška pri otvaranju fajla ide u /dev/null.
+        echo "$HW_HOUSE_CPUS" 2>/dev/null > /proc/irq/default_smp_affinity_list \
+            || printf '%x' "$mask" 2>/dev/null > /proc/irq/default_smp_affinity
         for i in /proc/irq/[0-9]*; do
-            echo "$HW_HOUSE_CPUS" > "$i/smp_affinity_list" 2>/dev/null
+            echo "$HW_HOUSE_CPUS" 2>/dev/null > "$i/smp_affinity_list"
         done
     fi
 }

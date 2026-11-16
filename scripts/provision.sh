@@ -150,6 +150,17 @@ say "LMS plugini iz repozitorijuma (LMS_PLUGINS)"
 # pa ih LMS posle sam ažurira. Prijave (Qobuz, TIDAL) se unose posle instalacije.
 /usr/local/sbin/audioos-lms-plugins
 
+say "SR11 UPnP bridge"
+# vendor/sr11bridge: tools/vendor-sr11bridge.sh. Izmenjeni squeeze2upnp za FiiO SR11; postavlja ga
+# audioos-sr11-bridge (SR11_BRIDGE=on) pri svakom startu LMS-a, uz UPnPBridge plugin iste verzije.
+SR11=$REPO/vendor/sr11bridge
+[ -f "$SR11/VERSION" ] || die "nema $SR11 (pokreni tools/vendor-sr11bridge.sh)"
+(cd "$SR11" && sha256sum -c --status SHA256SUMS) || die "SR11 bridge: SHA256 se ne poklapa"
+install -d "$SHARE/sr11bridge"
+install -m 755 "$SR11/squeeze2upnp-linux-x86_64-static" "$SR11/sr11_xml.py" "$SHARE/sr11bridge/"
+install -m 644 "$SR11/VERSION" "$SR11/README.md" "$SR11/UPSTREAM_COMMIT" "$SHARE/sr11bridge/"
+/usr/local/sbin/audioos-sr11-bridge check
+
 say "Servisi"
 # Debianov squeezelite servis zamenjuje audioos-squeezelite.
 systemctl mask squeezelite.service

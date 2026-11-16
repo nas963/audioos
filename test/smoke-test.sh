@@ -99,6 +99,13 @@ for _ in $(seq 1 30); do rpc "" '["audiocd","status"]' | jq -e '.result' >/dev/n
 check "plugin učitan (audiocd status)"    bash -c "curl -s -m 10 -d '{\"id\":1,\"method\":\"slim.request\",\"params\":[\"\",[\"audiocd\",\"status\"]]}' http://127.0.0.1:9000/jsonrpc.js | jq -e .result"
 rpc "" '["audiocd","status"]' | head -c 300 | sed 's/^/        /'; echo
 
+echo "LMS plugini i SR11 bridge:"
+check "plugini iz LMS_PLUGINS instalirani" r '! /usr/local/sbin/audioos-lms-plugins --list | grep -qE "not installed|nije instaliran"'
+check "Unified Music u Plugins"            r 'test -f /var/lib/squeezeboxserver/Plugins/UnifiedMusic/install.xml'
+check "Material je podrazumevani skin"     bash -c 'curl -s -m 10 http://127.0.0.1:9000/ | grep -q "material/"'
+check "SR11 bridge postavljen (oba programa)" r 'test "$(sudo /usr/local/sbin/audioos-sr11-bridge status | grep -c ": SR11$")" = 2'
+check "SR11 provera pri startu LMS-a"      r 'systemctl cat lyrionmusicserver | grep -q "audioos-sr11-bridge check"'
+
 echo "Cast plugin (CastNowPlaying):"
 check "plugin instaliran (/data)"         r 'test -f /var/lib/squeezeboxserver/Plugins/CastNowPlaying/install.xml && test "$(stat -c %U /var/lib/squeezeboxserver/Plugins/CastNowPlaying)" = squeezeboxserver'
 check "IO::Socket::SSL za Cast"           r 'perl -MIO::Socket::SSL -e 1'

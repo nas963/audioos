@@ -87,6 +87,7 @@ P NET_ADDRESS   net hidden   "Static address|Statička adresa"   "address/mask, 
 P NET_GATEWAY   net hidden   "Gateway"                           "e.g. 192.168.1.1|npr. 192.168.1.1"
 P NET_DNS       net hidden   "DNS"                               "DNS servers separated by spaces|DNS serveri razdvojeni razmakom"
 P SAMBA         net enum     "Samba (sharing)|Samba (deljenje)" "Music sharing on the network (Windows/Mac/Android).|Deljenje muzike na mreži (Windows/Mac/Android)." "on=on|uključeno;off=off|isključeno"
+P SR11_BRIDGE   net enum     "SR11 UPnP bridge"                  "Modified UPnP/DLNA bridge for the FiiO SR11: replaces the bridge program of the UPnPBridge plugin (only the version it was built on) and adds the SR11 options to the SR11 device. Checked at every LMS start; LMS restarts when applied.|Izmenjeni UPnP/DLNA bridge za FiiO SR11: zamenjuje program UPnPBridge plugina (samo verziju na kojoj je izgrađen) i dodaje SR11 opcije uređaju SR11. Proverava se pri svakom startu LMS-a; pri primeni se LMS restartuje." "on=on: SR11 bridge + SR11 options|uključen: SR11 bridge + SR11 opcije;off=off: original plugin|isključen: originalni plugin"
 
 # Sistem i održavanje
 P UI_LANG       sys enum  "Language|Jezik"                       "Language of menus and system messages.|Jezik menija i poruka sistema." "en=English;sr=Srpski"
@@ -707,6 +708,21 @@ replace_path() {
     fi
 }
 
+# SR11 bridge: stanje i odmah primeni (npr. kad je SR11 tek pronađen u mreži).
+sr11_now() {
+    local t="SR11 UPnP bridge" st out
+    st=$(/usr/local/sbin/audioos-sr11-bridge status 2>&1)
+    if [ "$(val SR11_BRIDGE)" != "${CUR[SR11_BRIDGE]}" ]; then
+        msg "$t" "$st\n\n$(M "The setting is not saved yet - use \"Apply changes\"." "Podešavanje još nije sačuvano - koristi \"Primeni izmene\".")"
+        return 0
+    fi
+    ask "$t" "$st\n\n$(M "Apply now? (LMS restarts only if something changes - playback stops.)" "Primeniti odmah? (LMS se restartuje samo ako se nešto menja - reprodukcija staje.)")" \
+        "$(M Apply Primeni)" "$(M Back Nazad)" || return 0
+    info "$t" "$(M "Applying..." "Primenjujem...")"
+    out=$(/usr/local/sbin/audioos-sr11-bridge apply 2>&1 | sed 's/^audioos: //')
+    msg "$t" "$out\n\n$(/usr/local/sbin/audioos-sr11-bridge status 2>&1)"
+}
+
 show_status() {
     local tmp; tmp=$(mktemp)
     UI_LANG=$UI_LANG /usr/local/sbin/audioos-status 2>&1 | sed 's/\x1b\[[0-9;]*m//g' > "$tmp"
@@ -773,7 +789,8 @@ menu_section() {
         done
         case "$s" in
             music) items+=(":lms" "$(pad "$(M "LMS library" "LMS biblioteka")" $lw) $(trunc "$(lms_dirs_get)" $((W - lw - 12)))") ;;
-            net)   items+=(":smb" "$(pad "$(M "Samba shares" "Samba deljenja")" $lw) $(M "edit smb.conf (advanced)" "uredi smb.conf (napredno)")") ;;
+            net)   items+=(":smb" "$(pad "$(M "Samba shares" "Samba deljenja")" $lw) $(M "edit smb.conf (advanced)" "uredi smb.conf (napredno)")")
+                   items+=(":sr11" "$(pad "$(M "SR11 bridge now" "SR11 bridge sada")" $lw) $(M "status, install and SR11 options now" "stanje, postavljanje i SR11 opcije odmah")") ;;
         esac
         items+=(":back" "<- $(M back nazad)")
         sel=$(wt --title "$(L "${SEC_NAME[$s]}")" --notags --default-item "${last:-${items[0]}}" --menu \
@@ -784,6 +801,7 @@ menu_section() {
             :back) return 0 ;;
             :lms) edit_lms_dirs ;;
             :smb) edit_smb ;;
+            :sr11) sr11_now ;;
             *) edit_key "$sel" ;;
         esac
     done

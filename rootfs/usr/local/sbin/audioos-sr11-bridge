@@ -1,0 +1,140 @@
+#!/bin/bash
+# Audio$OS - izmenjeni UPnP/DLNA bridge za FiiO SR11 (squeeze2upnp + sr11_bridge.patch).
+#
+#   audioos-sr11-bridge status   stanje (verzija plugina, koji program radi, SR11 opcije)
+#   sudo audioos-sr11-bridge     primeni (SR11_BRIDGE=on|off); LMS se restartuje samo ako
+#                                 nešto mora da se promeni
+#   audioos-sr11-bridge check    isto, bez restarta LMS-a (ExecStartPre LMS-a, pre starta bridge-a)
+#
+# SR11_BRIDGE=on: program iz /usr/local/share/audioos/sr11bridge zamenjuje squeeze2upnp u
+# UPnPBridge pluginu - samo ako je plugin verzija na kojoj je bridge izgrađen (upnp_version);
+# original se čuva kao .orig. U upnpbridge.xml se u blok uređaja čiji naziv sadrži "SR11"
+# dodaju SR11 opcije koje nedostaju (sr11_xml.py; postojeće vrednosti se ne diraju).
+# Pri svakom startu LMS-a provera se ponavlja, pa i posle ažuriranja plugina iste verzije.
+# SR11_BRIDGE=off: vraća se original plugina (SR11 opcije u XML-u original ignoriše).
+set -uo pipefail
+. /usr/local/lib/audioos/common.sh
+audioos_load_config
+
+V=/usr/local/share/audioos/sr11bridge
+OURS=$V/squeeze2upnp-linux-x86_64-static
+PD=/var/lib/squeezeboxserver/cache/InstalledPlugins/Plugins/UPnPBridge
+XML=/var/lib/squeezeboxserver/prefs/upnpbridge.xml
+# Plugin podrazumevano pokreće squeeze2upnp-linux-x86_64; statički program radi pod oba imena.
+TARGETS=("$PD/Bin/squeeze2upnp-linux-x86_64" "$PD/Bin/squeeze2upnp-linux-x86_64-static")
+
+want_ver=$(sed -n 's/^upnp_version=//p' "$V/VERSION" 2>/dev/null)
+ours_sum=$(sha256sum "$OURS" 2>/dev/null | cut -d' ' -f1)
+plugin_ver() { sed -n 's:.*<version>\([^<]*\)</version>.*:\1:p' "$PD/install.xml" 2>/dev/null | head -1; }
+sum() { sha256sum "$1" 2>/dev/null | cut -d' ' -f1; }
+
+# SR11 opcije: xml_state -> "missing" (SR11 nađen, fale opcije) | "ok" | "nosr11" | "noxml"
+xml_state() {
+    [ -f "$XML" ] || { echo noxml; return; }
+    local t; t=$(mktemp); cp "$XML" "$t"
+    python3 "$V/sr11_xml.py" "$t" >/dev/null 2>&1; local rc=$?
+    if [ $rc = 3 ]; then echo nosr11
+    elif cmp -s "$t" "$XML"; then echo ok
+    else echo missing; fi
+    rm -f "$t"
+}
+
+# Šta treba uraditi (prazno = ništa): bin, xml, restore
+plan() {
+    local t need=""
+    [ -f "$PD/install.xml" ] && [ -n "$ours_sum" ] || return 0
+    if [ "${SR11_BRIDGE:-off}" = on ]; then
+        [ "$(plugin_ver)" = "$want_ver" ] || return 0
+        for t in "${TARGETS[@]}"; do [ -f "$t" ] && [ "$(sum "$t")" != "$ours_sum" ] && need="bin"; done
+        [ "$(xml_state)" = missing ] && need+=" xml"
+    else
+        for t in "${TARGETS[@]}"; do [ -f "$t.orig" ] && [ "$(sum "$t")" = "$ours_sum" ] && need="restore"; done
+    fi
+    echo "$need"
+}
+
+# Zamena programa preko privremenog fajla i mv (radi i dok stari program radi - "text file busy").
+put_bin() {
+    cp "$1" "$2.new" && chown squeezeboxserver:nogroup "$2.new" && chmod 755 "$2.new" && mv -f "$2.new" "$2"
+}
+
+do_changes() {
+    local need=$1 t
+    if [[ $need == *bin* ]]; then
+        for t in "${TARGETS[@]}"; do
+            [ -f "$t" ] || continue
+            [ "$(sum "$t")" = "$ours_sum" ] && continue
+            [ -f "$t.orig" ] || cp -p "$t" "$t.orig"
+            put_bin "$OURS" "$t"
+        done
+        log "$(M "SR11 bridge installed" "SR11 bridge postavljen") (UPnPBridge $(plugin_ver))"
+    fi
+    if [[ $need == *xml* ]]; then
+        cp -p "$XML" "$XML.bak-$(date +%Y%m%d-%H%M%S)"
+        python3 "$V/sr11_xml.py" "$XML" >/dev/null 2>&1
+        chown squeezeboxserver:nogroup "$XML"
+        log "$(M "SR11 options added to" "SR11 opcije dodate u") $XML"
+        # Najviše 3 rezervne kopije.
+        ls -1t "$XML".bak-* 2>/dev/null | tail -n +4 | xargs -r rm -f
+    fi
+    if [[ $need == *restore* ]]; then
+        for t in "${TARGETS[@]}"; do
+            [ -f "$t.orig" ] && [ "$(sum "$t")" = "$ours_sum" ] || continue
+            put_bin "$t.orig" "$t"
+        done
+        log "$(M "original UPnP bridge restored" "vraćen originalni UPnP bridge")"
+    fi
+}
+
+status() {
+    local pv running="" t s
+    pv=$(plugin_ver)
+    echo "SR11_BRIDGE=${SR11_BRIDGE:-off}"
+    echo "$(M "SR11 bridge (ISO)" "SR11 bridge (ISO)"): $(M "for UPnPBridge" "za UPnPBridge") ${want_ver:-?}, sha256 ${ours_sum:0:12}"
+    if [ -z "$pv" ]; then
+        echo "UPnPBridge: $(M "not installed" "nije instaliran")"
+        return 0
+    fi
+    echo "UPnPBridge: $pv$( [ "$pv" != "$want_ver" ] && echo "  ($(M "different version - SR11 bridge is not used" "druga verzija - SR11 bridge se ne koristi"))")"
+    for t in "${TARGETS[@]}"; do
+        [ -f "$t" ] || continue
+        if [ "$(sum "$t")" = "$ours_sum" ]; then s="SR11"; else s=$(M original original); fi
+        echo "  $(basename "$t"): $s"
+    done
+    case "$(xml_state)" in
+        ok)      echo "$(M "SR11 options" "SR11 opcije"): $(M "set" "podešene")" ;;
+        missing) echo "$(M "SR11 options" "SR11 opcije"): $(M "missing (applied at the next LMS start, or: sudo audioos-sr11-bridge)" "nedostaju (dodaju se pri sledećem startu LMS-a, ili: sudo audioos-sr11-bridge)")" ;;
+        nosr11)  echo "$(M "SR11 options" "SR11 opcije"): $(M "SR11 not found in upnpbridge.xml (not discovered yet)" "SR11 nije u upnpbridge.xml (još nije pronađen u mreži)")" ;;
+        noxml)   echo "$(M "SR11 options" "SR11 opcije"): $(M "no upnpbridge.xml yet" "upnpbridge.xml još ne postoji")" ;;
+    esac
+    running=$(pgrep -a -f 'squeeze2upnp-linux-x86_64' | head -1 | awk '{print $2}')
+    [ -n "$running" ] && echo "$(M "running" "radi"): $(basename "$running")"
+    if [ "${SR11_BRIDGE:-off}" = on ] && [ "$pv" != "$want_ver" ]; then
+        echo "$(M "New UPnPBridge version: rebuild the SR11 bridge on" "Nova verzija UPnPBridge-a: SR11 bridge treba ponovo izgraditi na") $pv."
+    fi
+}
+
+case "${1:-apply}" in
+    status) status ;;
+    check)
+        need_root
+        need=$(plan)
+        [ -n "$need" ] && do_changes "$need"
+        exit 0 ;;
+    apply)
+        need_root
+        need=$(plan)
+        if [ -z "$need" ]; then
+            echo "$(M "SR11 bridge: nothing to change." "SR11 bridge: nema izmena.")"
+            exit 0
+        fi
+        running=no
+        systemctl is-active --quiet "$LMS_SERVICE" && { running=yes; systemctl stop "$LMS_SERVICE"; }
+        # Bridge pri gašenju upisuje upnpbridge.xml (autosave) - plan ponovo, posle gašenja.
+        need=$(plan)
+        [ -n "$need" ] && do_changes "$need"
+        [ "$running" = yes ] && systemctl start "$LMS_SERVICE"
+        echo "$(M "SR11 bridge applied" "SR11 bridge primenjen") ($need)$( [ "$running" = yes ] && echo ", $(M "LMS restarted" "LMS restartovan")")."
+        ;;
+    *) die "$(M usage upotreba): audioos-sr11-bridge [status|apply|check]" ;;
+esac

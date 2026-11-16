@@ -155,6 +155,8 @@ After=audioos-detect.service
 $deps
 
 [Service]
+# SR11 UPnP bridge (SR11_BRIDGE): provera pre svakog starta, kao root (+), greška ne zaustavlja LMS (-).
+ExecStartPre=-+/usr/local/sbin/audioos-sr11-bridge check
 Nice=5
 IOSchedulingClass=best-effort
 IOSchedulingPriority=6
@@ -219,6 +221,8 @@ else
     systemctl stop smbd.service wsdd2.service 2>/dev/null || true
 fi
 music_live
+# SR11 bridge (SR11_BRIDGE): LMS se restartuje samo ako se nešto menja.
+/usr/local/sbin/audioos-sr11-bridge apply 2>/dev/null | grep -v "nothing to change\|nema izmena" || true
 echo "$(M "Settings applied." "Podešavanja primenjena.")"
 if [ "$(cat "$NET_FILE" 2>/dev/null)" != "$old_net" ]; then
     echo "$(M "Network changed - new settings take effect after reboot" "Mreža je promenjena - nova podešavanja važe posle restarta"): sudo reboot"
