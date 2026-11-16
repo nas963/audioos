@@ -5,7 +5,8 @@
 #   wsl -d Debian -u root -- bash /mnt/c/AI/AudioOS/build/build-iso.sh
 #
 # Promenljive:
-#   SSH_KEY_FILE   javni SSH ključ koji se ugrađuje u ISO (korisnik "audio")
+#   SSH_KEY_FILE   (opciono) javni SSH ključ koji se ugrađuje u ISO - dobija ga svako ko
+#                  instalira sa tog ISO-a; bez njega: podrazumevana lozinka audio/audio
 #   INSTALL_CONF   install.conf za automatsku instalaciju (samo za testiranje!)
 #   OUT            izlazni folder (podrazumevano <repo>/out)
 #   WORK           radni folder (podrazumevano /var/tmp/audioos-iso)

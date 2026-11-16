@@ -89,11 +89,16 @@ Meniji i poruke sistema su na engleskom ili srpskom. Jezik se bira na početku i
 
 ## ISO i instalacija
 
-Pravljenje (WSL2 Debian, ~5 min), sa tvojim javnim SSH ključem ugrađenim u ISO:
+Pravljenje (WSL2 Debian, ~5 min). ISO ne sadrži nikakve lične podatke ni ključeve: nema
+SSH ključa, a Qobuz/TIDAL i druge prijave postoje samo na instaliranom serveru (na `/data`).
 
 ```bash
-wsl -d Debian -u root -- env SSH_KEY_FILE=/mnt/c/Users/nenad/.ssh/lyrion_ed25519.pub bash /mnt/c/AI/AudioOS/build/build-iso.sh
+wsl -d Debian -u root -- bash /mnt/c/AI/AudioOS/build/build-iso.sh
 ```
+
+Javni SSH ključ se po želji može ugraditi (`SSH_KEY_FILE=...pub`), ali ga onda dobija svako
+ko instalira sa tog ISO-a; bolje ga je dodati posle instalacije (`setup` -> Korisnik i
+pristup -> SSH ključevi).
 
 Rezultat: `out/audioos-<datum>-<verzija>.iso`. Na USB se upisuje sa Rufus-om (DD režim)
 ili balenaEtcher-om. U BIOS-u: UEFI boot sa USB-a (instalirani sistem se butuje i u BIOS/legacy režimu).
@@ -105,7 +110,10 @@ Instaler (na ekranu, tastatura):
 2. disk za sistem – diskovi veći od 2 TB (muzika) se **ne prikazuju**, USB diskovi i
    diskovi sa podacima su označeni i na kraju liste, a izbor se potvrđuje kucanjem
    imena diska,
-3. lozinka za korisnika `audio` (prazno = samo SSH ključ).
+3. lozinka za korisnika `audio`. Prazno = podrazumevana lozinka **`audio`**: prijava
+   `audio` / `audio` (konzola i SSH, `sudo` traži istu lozinku). Dok se ne promeni (`sudo setup`
+   -> Korisnik i pristup -> Promeni lozinku), upozorenje se prikazuje pri prijavi i u `setup`-u.
+   Lozinku menjaj kroz `setup`: obična komanda `passwd` ne preživi restart (read-only root).
 
 Raspored diska: EFI 512 MB | root 16 GB | BIOS boot 1 MB | `/data` (ostatak). Disk sa muzikom se ne dira.
 

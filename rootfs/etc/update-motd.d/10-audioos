@@ -9,4 +9,8 @@ if findmnt -n /media/root-ro >/dev/null 2>&1; then
 echo "  $(M "root is read-only - permanent system changes: sudo audioos-rw" "root je samo za čitanje - trajne izmene sistema: sudo audioos-rw")"
 fi
 echo "  LMS:           http://$(hostname -I | awk '{print $1}'):9000"
+if [ -e /etc/audioos/default-password ]; then
+echo
+echo "  !! $(M "Default password (audio) - change it: sudo setup -> User and access" "Podrazumevana lozinka (audio) - promeni je: sudo setup -> Korisnik i pristup")"
+fi
 echo

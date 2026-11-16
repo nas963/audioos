@@ -6,7 +6,8 @@
 #
 # Promenljive okruženja (imaju prednost nad profilom):
 #   AUDIOOS_PROFILE, AUDIOOS_SSH_KEY, AUDIOOS_PASSWORD, AUDIOOS_MUSIC_SPEC,
-#   AUDIOOS_HOSTNAME, AUDIOOS_TARGET_CPUS, AUDIOOS_UI_LANG (en|sr)
+#   AUDIOOS_HOSTNAME, AUDIOOS_TARGET_CPUS, AUDIOOS_UI_LANG (en|sr),
+#   AUDIOOS_DEFAULT_PASSWORD=yes (lozinka je podrazumevana "audio")
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")/.." && pwd)
@@ -98,6 +99,9 @@ fi
 rm -f /etc/sudoers.d/audioos-nopasswd
 if [ -n "${AUDIOOS_PASSWORD:-}" ]; then
     echo "audio:$AUDIOOS_PASSWORD" | chpasswd
+    # Podrazumevana lozinka (audio): oznaka za upozorenje (motd, setup) dok se ne promeni.
+    rm -f /etc/audioos/default-password
+    if [ "${AUDIOOS_DEFAULT_PASSWORD:-}" = yes ]; then touch /etc/audioos/default-password; fi
 else
     # Samo SSH ključ: lozinka zaključana, sudo bez lozinke.
     passwd -l audio >/dev/null

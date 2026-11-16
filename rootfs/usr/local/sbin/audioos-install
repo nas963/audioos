@@ -146,13 +146,16 @@ size=$(lsblk -dbno SIZE "$DISK")
 # --- Korisnik ---
 if [ "$AUTO" != yes ]; then
     say "$(M User Korisnik) 'audio'"
-    [ -n "$SSH_KEY" ] && echo "  $(M "SSH key from the ISO" "SSH kljuc sa ISO-a"): ${SSH_KEY:0:40}..."
+    if [ -n "$SSH_KEY" ]; then
+        echo "  $(M "SSH key from the ISO" "SSH kljuc sa ISO-a"): ${SSH_KEY:0:40}..."
+        empty=$(M "SSH key only" "samo SSH kljuc")
+    else
+        empty=$(M "default password: audio" "podrazumevana lozinka: audio")
+    fi
     while :; do
-        read -r -s -p "  $(M "Password (empty = SSH key only)" "Lozinka (prazno = samo SSH kljuc)"): " p1; echo
-        if [ -z "$p1" ]; then
-            [ -n "$SSH_KEY" ] && break
-            echo "  $(M "No SSH key on the ISO - a password is required." "Nema SSH kljuca na ISO-u - lozinka je obavezna.")"; continue
-        fi
+        read -r -s -p "  $(M Password Lozinka) ($(M empty prazno) = $empty): " p1; echo
+        [ -z "$p1" ] && break
+
         read -r -s -p "  $(M "Repeat password" "Ponovi lozinku"): " p2; echo
         [ "$p1" = "$p2" ] && { PASSWORD=$p1; break; }
         echo "  $(M "Passwords do not match." "Lozinke se ne poklapaju.")"
@@ -211,6 +214,11 @@ rm -f $T/etc/machine-id $T/var/lib/dbus/machine-id; in_t systemd-machine-id-setu
 env_args=()
 [ "$PROFILE" != generic ] && env_args+=(AUDIOOS_PROFILE="$PROFILE")
 [ -n "$SSH_KEY" ] && env_args+=(AUDIOOS_SSH_KEY="$SSH_KEY")
+# Bez lozinke i bez SSH kljuca: podrazumevana lozinka "audio" (setup upozorava dok se ne promeni).
+if [ -z "$PASSWORD" ] && [ -z "$SSH_KEY" ]; then
+    PASSWORD=audio
+    env_args+=(AUDIOOS_DEFAULT_PASSWORD=yes); DEFPW=yes
+fi
 [ -n "$PASSWORD" ] && env_args+=(AUDIOOS_PASSWORD="$PASSWORD")
 env_args+=(AUDIOOS_UI_LANG="$UI_LANG")
 env_args+=(AUDIOOS_TARGET_CPUS="$(nproc --all)")
@@ -266,6 +274,7 @@ if [ "$PROFILE" != generic ]; then
     [ -n "$addr" ] && echo " $(M "After reboot" "Posle restarta"): ssh audio@$addr   LMS: http://$addr:9000"
 fi
 [ -z "${addr:-}" ] && echo " $(M "Network: DHCP - find the server address in the router; LMS is on port 9000." "Mreza: DHCP - adresu servera nadji u ruteru; LMS je na portu 9000.")"
+[ "${DEFPW:-}" = yes ] && echo " $(M "Login: audio / audio - change the password: sudo setup -> User and access" "Prijava: audio / audio - promeni lozinku: sudo setup -> Korisnik i pristup")"
 if [ "$AUTO" = yes ]; then
     [ "$POWEROFF" = yes ] && systemctl poweroff || systemctl reboot
 else

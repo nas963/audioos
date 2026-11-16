@@ -562,6 +562,7 @@ user_password() {
     if overlay_active; then printf 'audio:%s\n' "$p1" | in_lower chpasswd || { msg "$(M Error Greška)" "$(M "chpasswd failed" "chpasswd nije uspeo")"; return 0; }; fi
     printf 'audio:%s\n' "$p1" | chpasswd || { msg "$(M Error Greška)" "$(M "chpasswd failed" "chpasswd nije uspeo")"; return 0; }
     both rm -f /etc/sudoers.d/audioos-nopasswd
+    rm -f "$(dirname "$CONF")/default-password"
     msg "$t" "$(M "Password changed. sudo now asks for the password." "Lozinka je promenjena. sudo sada traži lozinku.")"
 }
 
@@ -570,6 +571,7 @@ user_keyonly() {
     [ -s "$ak" ] || { msg "$t" "$(M "There is no SSH key - add a key first, otherwise you could not log in." "Nema nijednog SSH ključa - prvo dodaj ključ, inače ne bi mogao da se prijaviš.")"; return 0; }
     ask "$t" "$(M "Lock the password of user 'audio'?\n\nLogin with SSH key only, sudo without password." "Zaključati lozinku korisnika 'audio'?\n\nPrijava samo SSH ključem, sudo bez lozinke.")" || return 0
     both passwd -l audio >/dev/null
+    rm -f "$(dirname "$CONF")/default-password"
     both sh -c "echo 'audio ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/audioos-nopasswd && chmod 440 /etc/sudoers.d/audioos-nopasswd"
     msg "$t" "$(M "Password is locked." "Lozinka je zaključana.")"
 }
@@ -799,9 +801,12 @@ menu_main() {
         items+=(status "$(M "System status (audioos-status)" "Stanje sistema (audioos-status)")")
         items+=(apply "$(M "Apply changes" "Primeni izmene") ($n)")
         items+=(quit "$(M Exit Izlaz)")
+        local warn=""
+        [ -e "$(dirname "$CONF")/default-password" ] && \
+            warn="\n\n!! $(M "Default password (audio) - change it: User and access." "Podrazumevana lozinka (audio) - promeni je: Korisnik i pristup.")"
         sel=$(wt --title "$(M "Audio\$OS settings" "Audio\$OS podešavanja")" --notags --default-item "${last:-player}" \
             --cancel-button "$(M Exit Izlaz)" --menu \
-            "$(M "Arrows + Enter. Changes are written only on \"Apply changes\".\nSettings are permanent (also with the read-only system)." "Strelice + Enter. Izmene se upisuju tek na \"Primeni izmene\".\nPodešavanja su trajna (i sa read-only sistemom).")" \
+            "$(M "Arrows + Enter. Changes are written only on \"Apply changes\".\nSettings are permanent (also with the read-only system)." "Strelice + Enter. Izmene se upisuju tek na \"Primeni izmene\".\nPodešavanja su trajna (i sa read-only sistemom).")$warn" \
             "$H" "$W" "$MH" "${items[@]}") || sel=quit
         last=$sel
         case "$sel" in
