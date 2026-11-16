@@ -32,6 +32,7 @@ profiles/<ime>/             sve specifično za jednu mašinu (disk, mreža, LMS 
   vm-test/                  isto kao n100-ns, ali test disk i DHCP (za QEMU)
 vendor/audiocd/             CD plugin za Lyrion (kopija, tools/vendor-audiocd.sh)
 vendor/castnowplaying/      Cast plugin za Lyrion (kopija, tools/vendor-castnowplaying.sh)
+vendor/unifiedmusic/        Unified Music plugin (kopija, tools/vendor-unifiedmusic.sh)
 scripts/provision.sh        Debian 13 -> Audio$OS: paketi, LMS, CD i Cast plugin, servisi (treba internet)
 scripts/configure.sh        primena profila, bez interneta (koristi i instaler)
 build/build-iso.sh          instalacioni ISO
@@ -67,6 +68,32 @@ bash tools/vendor-castnowplaying.sh /c/AI/Roon/Cast-plugin
 
 Novije verzije mogu i bez novog ISO-a: u LMS-u Settings > Plugins > Additional repositories
 dodati `https://nas963.github.io/lyrion-cast-nowplaying/repo.xml`.
+
+## Ostali LMS plugini
+
+ISO sadrži i ove plugine, a Material je podrazumevani web skin:
+
+| Plugin | Odakle |
+|---|---|
+| Material Skin, Music & Artist Information, Qobuz, TIDAL, UPnP/DLNA Bridge, Chromecast Bridge (CastBridge), Radio Paradise | zvanični LMS repozitorijum (`LMS_PLUGINS` u defaults.conf) |
+| Unified Music | `vendor/unifiedmusic` (nas963/lyrion-unified-music) |
+
+Plugini iz repozitorijuma se pri pravljenju ISO-a preuzimaju i proveravaju (SHA1) i
+instaliraju kao iz LMS plugin managera, pa ih LMS posle sam ažurira (Settings > Plugins).
+Prijave za Qobuz i TIDAL se unose posle instalacije; ne nalaze se u ISO-u. Na već
+instaliranom sistemu, plugini sa liste koji nedostaju:
+
+```bash
+sudo audioos-lms-plugins
+```
+
+Unified Music se ugrađuje u `/var/lib/squeezeboxserver/Plugins` (na `/data`; njegov
+`install.sh` koristi `/usr/share`, koji je na Audio$OS-u samo za čitanje). Osvežavanje na
+poslednje izdanje (tag) ili HEAD, pa novi ISO:
+
+```bash
+bash tools/vendor-unifiedmusic.sh /c/AI/Roon/UnifiedMusic-public
+```
 
 ## Dva DAC-a
 
@@ -147,6 +174,7 @@ na `/data`: LMS (baza, podešavanja, plugin-i), `/etc/audioos`, `/home`, plejlis
 | `sudo audioos-update [system\|lms\|kernel] [--check]` | ažuriranje |
 | `audioos-dac-detect` | ponovo detektuj DAC (radi i sam, kad se DAC uključi) |
 | `sudo audioos-rw [komanda]` | trajne izmene sistema dok je root read-only |
+| `sudo audioos-lms-plugins` | instalira LMS plugine sa liste `LMS_PLUGINS` koji nedostaju (`--list`: stanje) |
 
 Sva podešavanja i njihove podrazumevane vrednosti: `/usr/local/lib/audioos/defaults.conf`.
 

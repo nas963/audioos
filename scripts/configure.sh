@@ -129,6 +129,10 @@ if [ ! -s "$LMS_PREFS/server.prefs" ]; then
         echo "playlistdir: '$PLAYLIST_DIR'"
         echo "wizardDone: 1"
         echo "language: EN"
+        # Material Skin (ugrađen u ISO, audioos-lms-plugins) kao podrazumevani web skin.
+        if [ -f /var/lib/squeezeboxserver/cache/InstalledPlugins/Plugins/MaterialSkin/install.xml ]; then
+            echo "skin: material"
+        fi
     } > "$LMS_PREFS/server.prefs"
 fi
 chown -R squeezeboxserver:nogroup /var/lib/squeezeboxserver 2>/dev/null || true

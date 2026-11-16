@@ -132,6 +132,24 @@ find "$PLUGINS/CastNowPlaying" -type d -exec chmod 755 {} +
 find "$PLUGINS/CastNowPlaying" -type f -exec chmod 644 {} +
 install -m 644 "$CASTNP/VERSION" "$SHARE/castnowplaying.version"
 
+say "Unified Music plugin"
+# vendor/unifiedmusic: tools/vendor-unifiedmusic.sh. Ide u Plugins na /data (njegov install.sh
+# ga stavlja u /usr/share, koji je na Audio$OS-u samo za čitanje). Treba mu Material Skin.
+UNIFIED=$REPO/vendor/unifiedmusic
+[ -f "$UNIFIED/UnifiedMusic/install.xml" ] || die "nema $UNIFIED (pokreni tools/vendor-unifiedmusic.sh)"
+rm -rf "$PLUGINS/UnifiedMusic"
+cp -r "$UNIFIED/UnifiedMusic" "$PLUGINS/UnifiedMusic"
+chown -R squeezeboxserver:nogroup "$PLUGINS/UnifiedMusic"
+find "$PLUGINS/UnifiedMusic" -type d -exec chmod 755 {} +
+find "$PLUGINS/UnifiedMusic" -type f -exec chmod 644 {} +
+install -m 644 "$UNIFIED/VERSION" "$SHARE/unifiedmusic.version"
+
+say "LMS plugini iz repozitorijuma (LMS_PLUGINS)"
+# Material Skin, Music & Artist Information, Qobuz, TIDAL, UPnP/DLNA i Chromecast bridge,
+# Radio Paradise: kao iz LMS plugin managera (cache/InstalledPlugins + extensions.prefs),
+# pa ih LMS posle sam ažurira. Prijave (Qobuz, TIDAL) se unose posle instalacije.
+/usr/local/sbin/audioos-lms-plugins
+
 say "Servisi"
 # Debianov squeezelite servis zamenjuje audioos-squeezelite.
 systemctl mask squeezelite.service

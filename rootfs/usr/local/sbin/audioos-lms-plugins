@@ -1,0 +1,178 @@
+#!/bin/bash
+# Audio$OS - instalira LMS plugine iz zvaničnog LMS repozitorijuma, isto kao LMS plugin
+# manager: zip (provera SHA1) -> cache/InstalledPlugins/Plugins/<Ime>, i upis u
+# prefs/plugin/extensions.prefs - LMS ih posle sam ažurira (Podešavanja -> Plugins).
+#
+#   sudo audioos-lms-plugins            instalira plugine iz LMS_PLUGINS koji nedostaju
+#   sudo audioos-lms-plugins Ime ...    instalira navedene plugine
+#   audioos-lms-plugins --list          stanje plugina iz LMS_PLUGINS
+#
+# Koristi ga provision.sh (ISO, bez pokrenutog LMS-a); na živom sistemu zaustavlja i
+# ponovo pokreće LMS. LMS podaci su na /data, pa plugini ostaju i sa read-only root-om.
+# Material Skin postaje podrazumevani skin ako skin još nije izabran (Default).
+set -euo pipefail
+. /usr/local/lib/audioos/common.sh
+audioos_load_config
+
+LMS_DIR=/var/lib/squeezeboxserver
+INSTALLED=$LMS_DIR/cache/InstalledPlugins/Plugins
+MANUAL=$LMS_DIR/Plugins
+EXT_PREFS=$LMS_DIR/prefs/plugin/extensions.prefs
+SERVER_PREFS=$LMS_DIR/prefs/server.prefs
+REPO_URL=${LMS_PLUGIN_REPO:-https://lms-community.github.io/lms-plugin-repository/extensions.xml}
+
+installed() { [ -f "$INSTALLED/$1/install.xml" ] || [ -f "$MANUAL/$1/install.xml" ]; }
+version_of() {
+    local f
+    for f in "$INSTALLED/$1/install.xml" "$MANUAL/$1/install.xml"; do
+        [ -f "$f" ] && { sed -n 's:.*<version>\([^<]*\)</version>.*:\1:p' "$f" | head -1; return; }
+    done
+}
+
+if [ "${1:-}" = --list ]; then
+    for p in $LMS_PLUGINS; do
+        if installed "$p"; then printf '  %-18s %s\n' "$p" "$(version_of "$p")"
+        else printf '  %-18s %s\n' "$p" "$(M "not installed" "nije instaliran")"; fi
+    done
+    exit 0
+fi
+need_root
+want=("$@"); [ ${#want[@]} -gt 0 ] || read -ra want <<< "$LMS_PLUGINS"
+todo=()
+for p in "${want[@]}"; do installed "$p" || todo+=("$p"); done
+if [ ${#todo[@]} -eq 0 ]; then
+    echo "$(M "All LMS plugins are installed." "Svi LMS plugini su instalirani.")"
+    exit 0
+fi
+
+lms_ver=$(dpkg-query -W -f='${Version}' lyrionmusicserver 2>/dev/null | sed 's/[~+-].*//')
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+curl -fsSL -m 60 -o "$tmp/ext.xml" "$REPO_URL" || die "$(M "cannot download the LMS plugin repository" "ne mogu da preuzmem LMS repozitorijum plugina"): $REPO_URL"
+
+# Izbor stavke (ime, LMS verzija u opsegu minTarget/maxTarget, bez posebnog target-a) -> url sha
+pick() {
+    python3 - "$tmp/ext.xml" "$1" "$lms_ver" <<'PY'
+import sys, xml.etree.ElementTree as ET
+xmlf, name, ver = sys.argv[1:4]
+def v(s):
+    out = []
+    for x in s.replace('*', '9999').split('.'):
+        out.append(int(x) if x.isdigit() else 0)
+    return out + [0] * (4 - len(out))
+best = None
+for p in ET.parse(xmlf).getroot().iter('plugin'):
+    if p.get('name') != name or p.get('target', '') not in ('', 'unix', 'linux'):
+        continue
+    if ver and not (v(p.get('minTarget', '0')) <= v(ver) <= v(p.get('maxTarget', '*'))):
+        continue
+    if best is None or v(p.get('version', '0')) > v(best.get('version', '0')):
+        best = p
+if best is not None:
+    print(best.get('url'), best.get('sha', ''), best.get('version', ''))
+PY
+}
+
+# Raspakivanje kao LMS: bez prefiksa "Plugins/<Ime>/" ili "<Ime>/" ako ga zip ima.
+extract() {
+    python3 - "$1" "$2" "$3" <<'PY'
+import sys, zipfile, os
+zf, name, dest = sys.argv[1:4]
+z = zipfile.ZipFile(zf)
+names = z.namelist()
+prefix = ''
+for s in ('Plugins/%s/' % name, '%s/' % name):
+    if any(n.startswith(s) for n in names):
+        prefix = s
+        break
+for n in names:
+    if not n.startswith(prefix) or n == prefix:
+        continue
+    rel = n[len(prefix):]
+    if '..' in rel.split('/'):
+        continue
+    out = os.path.join(dest, rel)
+    if n.endswith('/'):
+        os.makedirs(out, exist_ok=True)
+        continue
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    with open(out, 'wb') as f:
+        f.write(z.read(n))
+    mode = (z.getinfo(n).external_attr >> 16) & 0o777
+    os.chmod(out, (mode & ~0o022) if mode else 0o644)
+PY
+}
+
+ok=()
+for p in "${todo[@]}"; do
+    read -r url sha ver < <(pick "$p") || true
+    if [ -z "${url:-}" ]; then
+        log "$(M "plugin not found in the LMS repository" "plugin nije pronađen u LMS repozitorijumu"): $p"
+        continue
+    fi
+    echo "  $p $ver: $url"
+    if ! curl -fsSL -m 600 -o "$tmp/$p.zip" "$url"; then
+        log "$(M "download failed" "preuzimanje nije uspelo"): $p"; continue
+    fi
+    if [ -n "$sha" ] && [ "$(sha1sum "$tmp/$p.zip" | cut -d' ' -f1)" != "$sha" ]; then
+        log "$(M "SHA1 does not match - not installed" "SHA1 se ne poklapa - nije instaliran"): $p"; continue
+    fi
+    rm -rf "$tmp/x"; mkdir -p "$tmp/x"
+    extract "$tmp/$p.zip" "$p" "$tmp/x"
+    [ -f "$tmp/x/install.xml" ] || { log "$(M "no install.xml in the zip" "nema install.xml u zip-u"): $p"; continue; }
+    ok+=("$p")
+    mkdir -p "$tmp/new"; mv "$tmp/x" "$tmp/new/$p"
+done
+[ ${#ok[@]} -gt 0 ] || die "$(M "no plugin was installed" "nijedan plugin nije instaliran")"
+
+# Na živom sistemu LMS mora da stoji dok se menjaju plugini i prefs (pri gašenju upisuje prefs).
+running=no
+if systemctl is-active --quiet "$LMS_SERVICE" 2>/dev/null; then
+    running=yes
+    systemctl stop "$LMS_SERVICE"
+fi
+mkdir -p "$INSTALLED" "$(dirname "$EXT_PREFS")"
+for p in "${ok[@]}"; do
+    rm -rf "${INSTALLED:?}/$p"
+    mv "$tmp/new/$p" "$INSTALLED/$p"
+done
+
+# extensions.prefs: "plugin:" spisak plugina koje LMS vodi kao instalirane iz repozitorijuma.
+python3 - "$EXT_PREFS" "${ok[@]}" <<'PY'
+import sys, os, re
+path, names = sys.argv[1], sys.argv[2:]
+lines = open(path).read().splitlines() if os.path.exists(path) else []
+if not lines:
+    lines = ['---', '_version: 4', 'auto: 0', 'plugin: {}', 'repos: []', 'useUnsupported: 0']
+have, start, end = set(), None, None
+for i, l in enumerate(lines):
+    if re.match(r'^plugin:', l):
+        start = i
+        end = i + 1
+        while end < len(lines) and lines[end].startswith((' ', '\t')):
+            m = re.match(r'^\s+([^:\s]+):', lines[end])
+            if m:
+                have.add(m.group(1))
+            end += 1
+        break
+block = ['plugin:'] + ['  %s: 1' % n for n in sorted(have | set(names))]
+if start is None:
+    lines += block
+else:
+    lines[start:end] = block
+open(path, 'w').write('\n'.join(lines) + '\n')
+PY
+
+# Material Skin kao podrazumevani web skin (ako skin nije izabran: nema ga ili je Default).
+if printf '%s\n' "${ok[@]}" | grep -qx MaterialSkin && [ -f "$SERVER_PREFS" ]; then
+    if grep -qE "^skin: *['\"]?Default['\"]? *$" "$SERVER_PREFS"; then
+        sed -i -E "s/^skin: *['\"]?Default['\"]? *$/skin: material/" "$SERVER_PREFS"
+    elif ! grep -q '^skin:' "$SERVER_PREFS"; then
+        echo "skin: material" >> "$SERVER_PREFS"
+    fi
+fi
+chown -R squeezeboxserver:nogroup "$LMS_DIR/cache/InstalledPlugins" "$LMS_DIR/prefs"
+[ "$running" = yes ] && systemctl start "$LMS_SERVICE"
+echo "$(M "Installed" "Instalirano"): ${ok[*]}"
+missing=$(( ${#todo[@]} - ${#ok[@]} ))
+[ "$missing" -eq 0 ] || { log "$(M "not installed" "nije instalirano"): $missing"; exit 1; }
+exit 0
