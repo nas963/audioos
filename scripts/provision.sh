@@ -119,19 +119,6 @@ install -m 644 "$AUDIOCD/system/tmpfiles-audiocd.conf" /etc/tmpfiles.d/audiocd.c
 install -m 644 "$AUDIOCD/VERSION" "$SHARE/audiocd.version"
 usermod -aG cdrom squeezeboxserver
 
-say "Cast plugin (CastNowPlaying)"
-# vendor/castnowplaying: tools/vendor-castnowplaying.sh. Čist Perl (mDNS na 5353, Cast preko
-# IO::Socket::SSL iz zavisnosti LMS paketa), bez sistemskih fajlova. Novije verzije stižu preko
-# LMS repozitorijuma u cache/InstalledPlugins, koji ima prednost nad ovom kopijom.
-CASTNP=$REPO/vendor/castnowplaying
-[ -f "$CASTNP/CastNowPlaying/install.xml" ] || die "nema $CASTNP (pokreni tools/vendor-castnowplaying.sh)"
-rm -rf "$PLUGINS/CastNowPlaying"
-cp -r "$CASTNP/CastNowPlaying" "$PLUGINS/CastNowPlaying"
-chown -R squeezeboxserver:nogroup "$PLUGINS/CastNowPlaying"
-find "$PLUGINS/CastNowPlaying" -type d -exec chmod 755 {} +
-find "$PLUGINS/CastNowPlaying" -type f -exec chmod 644 {} +
-install -m 644 "$CASTNP/VERSION" "$SHARE/castnowplaying.version"
-
 say "Unified Music plugin"
 # vendor/unifiedmusic: tools/vendor-unifiedmusic.sh. Ide u Plugins na /data (njegov install.sh
 # ga stavlja u /usr/share, koji je na Audio$OS-u samo za čitanje). Treba mu Material Skin.
@@ -146,8 +133,9 @@ install -m 644 "$UNIFIED/VERSION" "$SHARE/unifiedmusic.version"
 
 say "LMS plugini iz repozitorijuma (LMS_PLUGINS)"
 # Material Skin, Music & Artist Information, Qobuz, TIDAL, UPnP/DLNA i Chromecast bridge,
-# Radio Paradise: kao iz LMS plugin managera (cache/InstalledPlugins + extensions.prefs),
-# pa ih LMS posle sam ažurira. Prijave (Qobuz, TIDAL) se unose posle instalacije.
+# Radio Paradise i Cast Now Playing (iz LMS_EXTRA_REPOS): kao iz LMS plugin managera
+# (cache/InstalledPlugins + extensions.prefs, i dodatni repozitorijum), pa ih LMS posle sam
+# ažurira. Prijave (Qobuz, TIDAL) se unose posle instalacije.
 /usr/local/sbin/audioos-lms-plugins
 
 say "SR11 UPnP bridge"

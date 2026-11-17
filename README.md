@@ -31,10 +31,9 @@ profiles/<ime>/             sve specifično za jednu mašinu (disk, mreža, LMS 
                             diska - vidi docs/VMWARE.md
   vm-test/                  isto kao n100-ns, ali test disk i DHCP (za QEMU)
 vendor/audiocd/             CD plugin za Lyrion (kopija, tools/vendor-audiocd.sh)
-vendor/castnowplaying/      Cast plugin za Lyrion (kopija, tools/vendor-castnowplaying.sh)
 vendor/unifiedmusic/        Unified Music plugin (kopija, tools/vendor-unifiedmusic.sh)
 vendor/sr11bridge/          izmenjeni UPnP bridge za FiiO SR11 (kopija, tools/vendor-sr11bridge.sh)
-scripts/provision.sh        Debian 13 -> Audio$OS: paketi, LMS, CD i Cast plugin, servisi (treba internet)
+scripts/provision.sh        Debian 13 -> Audio$OS: paketi, LMS, plugini, servisi (treba internet)
 scripts/configure.sh        primena profila, bez interneta (koristi i instaler)
 build/build-iso.sh          instalacioni ISO
 test/                       test image, VM, automatski testovi
@@ -57,18 +56,19 @@ Ofset drajva (AccurateRip) se podešava u podešavanjima plugina; za ASUS SDRW-0
 ## Cast plugin (CastNowPlaying)
 
 ISO sadrži plugin Cast Now Playing: ekran sa pesmom koja svira (omot, naslov, izvođač, album,
-napredak) na Chromecast / Google Cast televizorima i boksovima. Ekrani se uključuju u
-podešavanjima plugina, a u Material-u preko stavke „Cast screen on/off" u meniju plejera.
-Plugin se razvija u posebnom repozitorijumu (nas963/lyrion-cast-nowplaying); kopija za ISO je u
-`vendor/castnowplaying` (verzija u `vendor/castnowplaying/VERSION`). Osvežavanje na poslednje
-izdanje plugina, pa novi ISO:
+napredak) na Chromecast / Google Cast televizorima i boksovima. Ekrani se uključuju (i dobijaju
+svoje ime) u podešavanjima plugina, a u Material-u preko stavke „Cast screen: on/off" u meniju
+plejera. Plugin se razvija u posebnom repozitorijumu (nas963/lyrion-cast-nowplaying) i instalira
+se iz njegovog LMS repozitorijuma kao ostali LMS plugini (`LMS_PLUGINS` + `LMS_EXTRA_REPOS` u
+defaults.conf); repozitorijum se upisuje i u LMS, pa nove verzije stižu bez novog ISO-a.
+
+Sistem instaliran iz ISO-a od 14.11.2026 (kopija u `/var/lib/squeezeboxserver/Plugins/CastNowPlaying`)
+prelazi na verziju iz repozitorijuma ovako (LMS tu kopiju ne ažurira):
 
 ```bash
-bash tools/vendor-castnowplaying.sh /c/AI/Roon/Cast-plugin
+sudo rm -rf /var/lib/squeezeboxserver/Plugins/CastNowPlaying
+sudo audioos-lms-plugins CastNowPlaying
 ```
-
-Novije verzije mogu i bez novog ISO-a: u LMS-u Settings > Plugins > Additional repositories
-dodati `https://nas963.github.io/lyrion-cast-nowplaying/repo.xml`.
 
 ## Ostali LMS plugini
 
@@ -77,6 +77,7 @@ ISO sadrži i ove plugine, a Material je podrazumevani web skin:
 | Plugin | Odakle |
 |---|---|
 | Material Skin, Music & Artist Information, Qobuz, TIDAL, UPnP/DLNA Bridge, Chromecast Bridge (CastBridge), Radio Paradise | zvanični LMS repozitorijum (`LMS_PLUGINS` u defaults.conf) |
+| Cast Now Playing | repozitorijum plugina (`LMS_EXTRA_REPOS`), vidi gore |
 | Unified Music | `vendor/unifiedmusic` (nas963/lyrion-unified-music) |
 
 Plugini iz repozitorijuma se pri pravljenju ISO-a preuzimaju i proveravaju (SHA1) i

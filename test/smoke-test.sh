@@ -107,7 +107,8 @@ check "SR11 bridge postavljen (oba programa)" r 'test "$(sudo /usr/local/sbin/au
 check "SR11 provera pri startu LMS-a"      r 'systemctl cat lyrionmusicserver | grep -q "audioos-sr11-bridge check"'
 
 echo "Cast plugin (CastNowPlaying):"
-check "plugin instaliran (/data)"         r 'test -f /var/lib/squeezeboxserver/Plugins/CastNowPlaying/install.xml && test "$(stat -c %U /var/lib/squeezeboxserver/Plugins/CastNowPlaying)" = squeezeboxserver'
+check "plugin iz repozitorijuma (InstalledPlugins)" r 'test -f /var/lib/squeezeboxserver/cache/InstalledPlugins/Plugins/CastNowPlaying/install.xml && test ! -e /var/lib/squeezeboxserver/Plugins/CastNowPlaying'
+check "Cast repozitorijum u LMS-u (ažuriranja)" r 'sudo grep -q "lyrion-cast-nowplaying/repo.xml" /var/lib/squeezeboxserver/prefs/plugin/extensions.prefs'
 check "IO::Socket::SSL za Cast"           r 'perl -MIO::Socket::SSL -e 1'
 check "plugin učitan (settings stranica)" curl -sf -m 10 -o /dev/null http://127.0.0.1:9000/plugins/CastNowPlaying/settings/basic.html
 check "mDNS: LMS drži UDP 5353"           r 'sudo ss -ulpn "sport = :5353" | grep -q squeezebox'

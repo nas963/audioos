@@ -1,7 +1,8 @@
 #!/bin/bash
-# Audio$OS - instalira LMS plugine iz zvaničnog LMS repozitorijuma, isto kao LMS plugin
-# manager: zip (provera SHA1) -> cache/InstalledPlugins/Plugins/<Ime>, i upis u
-# prefs/plugin/extensions.prefs - LMS ih posle sam ažurira (Podešavanja -> Plugins).
+# Audio$OS - instalira LMS plugine iz zvaničnog LMS repozitorijuma i dodatnih repozitorijuma
+# (LMS_EXTRA_REPOS), isto kao LMS plugin manager: zip (provera SHA1) ->
+# cache/InstalledPlugins/Plugins/<Ime>, i upis u prefs/plugin/extensions.prefs (plugin i
+# dodatni repozitorijumi) - LMS ih posle sam ažurira (Podešavanja -> Plugins).
 #
 #   sudo audioos-lms-plugins            instalira plugine iz LMS_PLUGINS koji nedostaju
 #   sudo audioos-lms-plugins Ime ...    instalira navedene plugine
@@ -20,6 +21,7 @@ MANUAL=$LMS_DIR/Plugins
 EXT_PREFS=$LMS_DIR/prefs/plugin/extensions.prefs
 SERVER_PREFS=$LMS_DIR/prefs/server.prefs
 REPO_URL=${LMS_PLUGIN_REPO:-https://lms-community.github.io/lms-plugin-repository/extensions.xml}
+read -ra EXTRA_REPOS <<< "${LMS_EXTRA_REPOS:-}"
 
 installed() { [ -f "$INSTALLED/$1/install.xml" ] || [ -f "$MANUAL/$1/install.xml" ]; }
 version_of() {
@@ -48,27 +50,44 @@ fi
 lms_ver=$(dpkg-query -W -f='${Version}' lyrionmusicserver 2>/dev/null | sed 's/[~+-].*//')
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 curl -fsSL -m 60 -o "$tmp/ext.xml" "$REPO_URL" || die "$(M "cannot download the LMS plugin repository" "ne mogu da preuzmem LMS repozitorijum plugina"): $REPO_URL"
+repo_files=("$tmp/ext.xml")
+n=0
+for r in "${EXTRA_REPOS[@]}"; do
+    n=$((n + 1))
+    if curl -fsSL -m 60 -o "$tmp/extra$n.xml" "$r"; then repo_files+=("$tmp/extra$n.xml")
+    else log "$(M "cannot download plugin repository" "ne mogu da preuzmem repozitorijum plugina"): $r"; fi
+done
 
-# Izbor stavke (ime, LMS verzija u opsegu minTarget/maxTarget, bez posebnog target-a) -> url sha
+# Izbor stavke iz svih repozitorijuma (ime, LMS verzija u opsegu minTarget/maxTarget, bez
+# posebnog target-a, najnovija verzija) -> url sha verzija
 pick() {
-    python3 - "$tmp/ext.xml" "$1" "$lms_ver" <<'PY'
+    python3 - "$1" "$lms_ver" "${repo_files[@]}" <<'PY'
 import sys, xml.etree.ElementTree as ET
-xmlf, name, ver = sys.argv[1:4]
+name, ver, files = sys.argv[1], sys.argv[2], sys.argv[3:]
 def v(s):
     out = []
     for x in s.replace('*', '9999').split('.'):
         out.append(int(x) if x.isdigit() else 0)
     return out + [0] * (4 - len(out))
 best = None
-for p in ET.parse(xmlf).getroot().iter('plugin'):
+plugins = []
+for xmlf in files:
+    try:
+        plugins += list(ET.parse(xmlf).getroot().iter('plugin'))
+    except ET.ParseError:
+        pass
+for p in plugins:
     if p.get('name') != name or p.get('target', '') not in ('', 'unix', 'linux'):
         continue
     if ver and not (v(p.get('minTarget', '0')) <= v(ver) <= v(p.get('maxTarget', '*'))):
         continue
     if best is None or v(p.get('version', '0')) > v(best.get('version', '0')):
         best = p
-if best is not None:
-    print(best.get('url'), best.get('sha', ''), best.get('version', ''))
+# url i sha su atributi (zvanični repozitorijum) ili elementi <url>/<sha> (npr. Cast Now Playing)
+def field(p, k):
+    return p.get(k) or (p.findtext(k) or '').strip()
+if best is not None and field(best, 'url'):
+    print(field(best, 'url'), field(best, 'sha'), best.get('version', ''))
 PY
 }
 
@@ -136,10 +155,11 @@ for p in "${ok[@]}"; do
     mv "$tmp/new/$p" "$INSTALLED/$p"
 done
 
-# extensions.prefs: "plugin:" spisak plugina koje LMS vodi kao instalirane iz repozitorijuma.
-python3 - "$EXT_PREFS" "${ok[@]}" <<'PY'
+# extensions.prefs: "plugin:" spisak plugina koje LMS vodi kao instalirane iz repozitorijuma i
+# "repos:" dodatni repozitorijumi (LMS iz njih ažurira plugine kao Cast Now Playing).
+python3 - "$EXT_PREFS" "${EXTRA_REPOS[*]}" "${ok[@]}" <<'PY'
 import sys, os, re
-path, names = sys.argv[1], sys.argv[2:]
+path, extra, names = sys.argv[1], sys.argv[2].split(), sys.argv[3:]
 lines = open(path).read().splitlines() if os.path.exists(path) else []
 if not lines:
     lines = ['---', '_version: 4', 'auto: 0', 'plugin: {}', 'repos: []', 'useUnsupported: 0']
@@ -159,6 +179,30 @@ if start is None:
     lines += block
 else:
     lines[start:end] = block
+
+# repos: postojeći (u jednoj liniji "[...]" ili kao "- url" ispod) + dodatni, bez duplikata
+if extra:
+    start = end = None
+    for i, l in enumerate(lines):
+        if re.match(r'^repos:', l):
+            start, end = i, i + 1
+            while end < len(lines) and lines[end].startswith((' ', '\t', '-')):
+                end += 1
+            break
+    repos = []
+    if start is not None:
+        inline = lines[start].split(':', 1)[1].strip()
+        if inline not in ('', '[]'):
+            repos += [r.strip().strip('\'"') for r in inline.strip('[]').split(',') if r.strip()]
+        repos += [re.sub(r'^\s*-\s*', '', l).strip().strip('\'"') for l in lines[start + 1:end] if l.strip()]
+    for r in extra:
+        if r not in repos:
+            repos.append(r)
+    block = ['repos:'] + ['  - %s' % r for r in repos]
+    if start is None:
+        lines += block
+    else:
+        lines[start:end] = block
 open(path, 'w').write('\n'.join(lines) + '\n')
 PY
 
