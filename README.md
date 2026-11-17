@@ -27,6 +27,8 @@ profiles/<ime>/             sve specifično za jednu mašinu (disk, mreža, LMS 
   n100-ns/                  kućni server: WD 16 TB na /mnt/wd16tb, 192.168.1.201, Samba deljenja
   nuc/                      opšti profil za Intel NUC 7. gen i noviji (DHCP, disk sa muzikom
                             automatski) - vidi docs/NUC.md
+  macmini/                  Apple Mac mini sa Intel procesorom (2011-2014, 2018), DHCP, disk sa
+                            muzikom automatski - vidi docs/MACMINI.md
   vmware/                   VMware virtuelna mašina: DHCP, muzika sa mreže (SMB) ili virtuelnog
                             diska - vidi docs/VMWARE.md
   vm-test/                  isto kao n100-ns, ali test disk i DHCP (za QEMU)
@@ -155,7 +157,8 @@ ili balenaEtcher-om. U BIOS-u: UEFI boot sa USB-a (instalirani sistem se butuje 
 
 Instaler (na ekranu, tastatura):
 1. profil mašine: `n100-ns` za kućni server, `nuc` za Intel NUC
-   ([docs/NUC.md](docs/NUC.md)), `vmware` za VMware VM ([docs/VMWARE.md](docs/VMWARE.md))
+   ([docs/NUC.md](docs/NUC.md)), `macmini` za Mac mini sa Intel procesorom
+   ([docs/MACMINI.md](docs/MACMINI.md)), `vmware` za VMware VM ([docs/VMWARE.md](docs/VMWARE.md))
    ili `generic`,
 2. disk za sistem – diskovi veći od 2 TB (muzika) se **ne prikazuju**, USB diskovi i
    diskovi sa podacima su označeni i na kraju liste, a izbor se potvrđuje kucanjem
@@ -168,7 +171,7 @@ Instaler (na ekranu, tastatura):
 Raspored diska: EFI 512 MB | root 16 GB | BIOS boot 1 MB | `/data` (ostatak). Disk sa muzikom se ne dira.
 
 Disk sa muzikom: profil ga zadaje (`n100-ns`: UUID na `/mnt/wd16tb`), ili se traži
-automatski (`nuc`, `generic`): najveći ext4/xfs/btrfs/exFAT/NTFS disk koji nije
+automatski (`nuc`, `macmini`, `generic`): najveći ext4/xfs/btrfs/exFAT/NTFS disk koji nije
 sistemski, na `/music`, i kad se uključi posle boota (`MUSIC_AUTO`, `MUSIC_DEV`).
 
 Izolovano jezgro (`ISOLATE_CPU=auto`): poslednje fizičko jezgro. Sa Hyper-Threading-om se

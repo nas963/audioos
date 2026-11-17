@@ -42,7 +42,13 @@ echo "Profile: ${P_NAME:-generic}  hostname: $HOSTNAME_NEW  music: $MUSIC_DIR"
 
 # --- Fajlovi profila (npr. smb.conf) ---
 for d in "${PROFILE_DIRS[@]}"; do
-    [ -d "$d/rootfs" ] && cp -a "$d/rootfs/." /
+    [ -d "$d/rootfs" ] || continue
+    cp -a "$d/rootfs/." /
+    # systemd servisi profila (npr. audioos-macmini-autopower) se uključuju.
+    for u in "$d"/rootfs/etc/systemd/system/*.service; do
+        [ -f "$u" ] || continue
+        systemctl enable "$(basename "$u")" >/dev/null 2>&1 || echo "WARNING: cannot enable $(basename "$u")" >&2
+    done
 done
 mkdir -p /etc/audioos
 echo "${P_NAME:-generic}" > /etc/audioos/profile

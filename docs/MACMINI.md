@@ -1,0 +1,84 @@
+# Audio$OS na Mac mini-ju (Intel)
+
+Profil `macmini` je opšti: radi na svakom Mac mini-ju sa Intel procesorom, bez izmena.
+
+| Model | Identifikator | Procesor (i5) | Napomena |
+|---|---|---|---|
+| Mid 2011 | Macmini5,1 / 5,2 | i5-2415M / i5-2520M, 2 jezgra / 4 niti | USB 2.0; 5,2 ima AMD Radeon (isključen) |
+| Late 2012 | Macmini6,1 / 6,2 | i5-3210M, 2 jezgra / 4 niti | USB 3.0 |
+| Late 2014 | Macmini7,1 | i5-4260U / 4278U / 4308U, 2 jezgra / 4 niti | USB 3.0 |
+| 2018 | Macmini8,1 | i5-8500B, 6 jezgara | T2 čip: vidi [Mac mini 2018](#mac-mini-2018-t2) |
+
+Mac mini sa Apple Silicon procesorom (M1 i noviji) **nije podržan**, jer je Audio$OS samo
+za x86_64. Stariji modeli (2010 i ranije, Core 2 Duo) nisu probani.
+
+## Šta profil radi
+
+| | |
+|---|---|
+| Mreža | DHCP. Broadcom gigabitni Ethernet (tg3) radi bez dodatnog firmware-a. Wi-Fi je isključen; server radi preko kabla. |
+| Disk sa muzikom | Bira se automatski: najveći disk sa ext4, xfs, btrfs, exFAT ili NTFS koji nije sistemski (USB). Montira se na `/music` pri svakom bootu, kao i kad se uključi kasnije. Isto kao [NUC](NUC.md#disk-sa-muzikom). |
+| Zvuk | Samo USB DAC. Zvuk na ploči (i optički izlaz na 3.5 mm priključku) i HDMI zvuk su isključeni. |
+| Izolovano jezgro | Celo fizičko jezgro samo za reprodukciju. Na i5 sa 2 jezgra / 4 niti: CPU 1 + 3 za zvuk, 0 + 2 za ostatak sistema. |
+| Paljenje posle nestanka struje | Uključeno (2011–2014). Vidi [ispod](#paljenje-posle-nestanka-struje). |
+| Ventilator | Upravlja SMC Mac-a sam, kao i pod macOS-om. Nije potreban dodatni program. |
+| Isključeno | Wi-Fi, Bluetooth, čitač SD kartica, FireWire, IR prijemnik, Intel ME interfejs, AMD grafika (Mid 2011 sa Radeon HD 6630M) |
+| Samba | Deljenja `Muzika` (`/music`) i `CD-Rips` (`/data/CD-Rips`), bez lozinke |
+| LMS | Biblioteka je `/music` |
+
+USB portovi: Mac mini ima 4. Dva su za ASUS USB CD, a dva za DAC i USB→S/PDIF konverter
+(`setup` → DAC 2).
+
+## Instalacija
+
+1. Napravi USB iz ISO-a (Rufus u „DD" režimu ili `dd`).
+2. Priključi monitor (HDMI) i USB tastaturu. Na PC tastaturi je Option taster **Alt**.
+3. Upali Mac mini i drži **Option (Alt)** dok se ne pojavi meni sa diskovima. Izaberi
+   žuti **„EFI Boot"** (USB).
+4. Instaler: profil **macmini**, pa disk za sistem (unutrašnji SSD/HDD). **Instalacija
+   briše ceo disk, i macOS na njemu.** USB diskovi su na kraju liste, a disk sa podacima
+   je označen sa `[IMA PODATKE]`.
+5. Posle restarta potraži adresu servera (ime `audioos`) u ruteru:
+   `ssh audio@<adresa>`, LMS na `http://<adresa>:9000`.
+6. `audioos-status` pokazuje DAC, izolovano jezgro i disk sa muzikom.
+
+Mac posle instalacije butuje Audio$OS sam (instaler upisuje i rezervni
+`\EFI\BOOT\BOOTX64.EFI`, koji Mac firmware nalazi bez NVRAM unosa). Ako se pre toga
+nekoliko sekundi vidi siv ekran ili upitnik u folderu, Mac traži macOS: drži Option, pa
+**Control + klik** (ili Control + Enter) na „EFI Boot" na unutrašnjem disku – to ga čini
+podrazumevanim.
+
+Server posle radi bez monitora i tastature.
+
+## Paljenje posle nestanka struje
+
+Pod macOS-om je to opcija „Start up automatically after a power failure". macOS je upisuje
+u Intel čipset pri svakom paljenju, pa to isto radi i servis `audioos-macmini-autopower`
+(samo na Macmini5,x / 6,x / 7,1).
+
+Uključuje se i isključuje u `setup` → Sistem i održavanje → **Paljenje posle nestanka
+struje** (`MACMINI_AUTOPOWER=yes|no`). Ta stavka postoji samo na profilu `macmini`.
+
+Proba: posle boota izvuci kabl za struju, sačekaj 10 sekundi i vrati ga. Mac mini treba sam
+da se upali. Ako se ne upali, javi model (`cat /sys/class/dmi/id/product_name`) i izlaz
+`journalctl -u audioos-macmini-autopower`.
+
+## Mac mini 2018 (T2)
+
+Nije proban. T2 čip po fabričkim podešavanjima ne dozvoljava boot sa USB-a ni sistem bez
+Apple potpisa. Pre instalacije, u macOS Recovery (Command + R pri paljenju) →
+Utilities → **Startup Security Utility**:
+
+- Secure Boot: **No Security**
+- External Boot: **Allow booting from external media**
+
+Linux kernel podržava unutrašnji SSD iza T2 čipa. Paljenje posle nestanka struje servis
+ne podešava na ovom modelu.
+
+## Ako nešto ne radi
+
+- **Nema „EFI Boot" u Option meniju:** USB nije upisan u DD režimu, ili (2018) External
+  Boot nije dozvoljen.
+- **Crn ekran posle boota:** server verovatno radi; pristupi preko SSH-a. Ekran je potreban
+  samo za instalaciju.
+- **Nema mreže:** na ekranu Mac mini-ja se prijavi (`audio`) i proveri `ip addr`.

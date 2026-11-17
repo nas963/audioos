@@ -1,0 +1,10 @@
+[Unit]
+Description=Audio$OS - Mac mini: power on after power failure
+ConditionPathExists=/sys/bus/pci/devices/0000:00:1f.0/config
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /usr/local/lib/audioos/macmini-autopower.sh
+
+[Install]
+WantedBy=multi-user.target

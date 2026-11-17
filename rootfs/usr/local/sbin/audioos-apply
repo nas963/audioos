@@ -223,6 +223,10 @@ fi
 music_live
 # SR11 bridge (SR11_BRIDGE): LMS se restartuje samo ako se nešto menja.
 /usr/local/sbin/audioos-sr11-bridge apply 2>/dev/null | grep -v "nothing to change\|nema izmena" || true
+# Mac mini (profil macmini): paljenje posle nestanka struje (MACMINI_AUTOPOWER).
+if [ -f /etc/systemd/system/audioos-macmini-autopower.service ]; then
+    systemctl restart audioos-macmini-autopower.service 2>/dev/null || true
+fi
 echo "$(M "Settings applied." "Podešavanja primenjena.")"
 if [ "$(cat "$NET_FILE" 2>/dev/null)" != "$old_net" ]; then
     echo "$(M "Network changed - new settings take effect after reboot" "Mreža je promenjena - nova podešavanja važe posle restarta"): sudo reboot"

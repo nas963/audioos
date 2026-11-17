@@ -96,6 +96,10 @@ P NIGHTLY_REBOOT sys time "Nightly reboot|Noćni restart"        "Every day at H
 P TIMEZONE      sys tz    "Time zone|Vremenska zona"            "e.g. Europe/Belgrade|npr. Europe/Belgrade"
 P LMS_CHANNEL   sys enum  "LMS channel|LMS kanal"               "Which LMS releases audioos-update installs.|Koja izdanja LMS-a instalira audioos-update." "stable=stable (recommended)|stabilna (preporuka);nightly=development|razvojna"
 P LMS_VERSION   sys text  "LMS version|LMS verzija"             "latest or an exact version (e.g. 9.1.1). Used by the next: sudo audioos-update lms|latest ili tačna verzija (npr. 9.1.1). Važi pri sledećem: sudo audioos-update lms" '^(latest|[0-9]+(\.[0-9]+)*)$'
+# Mac mini (profil macmini)
+if [ "$(cat /etc/audioos/profile 2>/dev/null)" = macmini ]; then
+P MACMINI_AUTOPOWER sys enum "Power on after power failure|Paljenje posle nestanka struje" "Mac mini 2011-2014: switches on by itself when power returns (like the macOS option).|Mac mini 2011-2014: sam se upali kad se struja vrati (kao opcija u macOS-u)." "yes=yes|da;no=no|ne"
+fi
 
 SECTIONS=(player dac2 cpu music net sys)
 declare -A SEC_NAME=([player]="Player and DAC|Plejer i DAC" [dac2]="Second DAC (player 2)|Drugi DAC (plejer 2)"
