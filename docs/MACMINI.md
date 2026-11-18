@@ -29,6 +29,13 @@ za x86_64. Stariji modeli (2010 i ranije, Core 2 Duo) nisu probani.
 USB portovi: Mac mini ima 4. Dva su za ASUS USB CD, a dva za DAC i USB→S/PDIF konverter
 (`setup` → DAC 2).
 
+Na Mid 2011 (samo USB 2.0) portovi su podeljeni na dva USB kontrolera. DAC je najbolje
+staviti na kontroler na kome nisu CD čitači ni USB disk sa muzikom. Kad se ripuje ili
+skenira biblioteka, oni troše propusni opseg kontrolera, pa zvuk može da zastane.
+`audioos-status` u delu DAC pokazuje koji USB diskovi i CD čitači dele kontroler sa DAC-om
+i upozorava ako postoji drugi kontroler na koji se mogu premestiti. Koji port je na kom
+kontroleru vidi se i sa `lsusb -t` (broj „Bus").
+
 ## Instalacija
 
 1. Napravi USB iz ISO-a (Rufus u „DD" režimu ili `dd`).

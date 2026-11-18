@@ -27,6 +27,40 @@ row "/data" "$(findmnt -no SOURCE /data 2>/dev/null || M "not mounted" "nije mon
 row "$(M Version Verzija)" "$(cat /usr/local/share/audioos/version 2>/dev/null) ($(M profile profil) $(cat /etc/audioos/profile 2>/dev/null))"
 row "Uptime" "$(uptime -p)"
 
+# PCI adresa USB kontrolera iz sysfs putanje uređaja (prazno ako nije na USB-u).
+pci_ctrl() {
+    local p
+    p=$(readlink -f "$1" 2>/dev/null)
+    case "$p" in */usb[0-9]*) ;; *) return ;; esac
+    echo "${p%%/usb[0-9]*}" | tr '/' '\n' \
+        | grep -E '^[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-9a-f]$' | tail -1
+}
+
+# usb_shared <PCI kontroler DAC-a>: USB diskovi i CD čitači na istom kontroleru kao DAC.
+# Ripovanje ili čitanje sa diska na istom kontroleru deli propusni opseg sa DAC-om
+# (naročito na USB 2.0, npr. Mac mini 2011) i može da izazove prekide zvuka.
+usb_shared() {
+    local ctrl=$1 d c list="" n=0
+    [ -n "$ctrl" ] || return
+    for d in /sys/block/sd* /sys/block/sr*; do
+        [ -e "$d/device" ] || continue
+        [ "$(pci_ctrl "$d/device")" = "$ctrl" ] || continue
+        list+="${list:+, }${d##*/} ($(tr -s ' ' < "$d/device/model" 2>/dev/null | sed 's/ *$//'))"
+    done
+    for c in /sys/bus/usb/devices/usb[0-9]*; do
+        [ -e "$c" ] || continue
+        [ "$(pci_ctrl "$c")" = "$ctrl" ] || n=$((n + 1))
+    done
+    if [ -z "$list" ]; then
+        row "$(M "Shares controller with" "Deli kontroler sa")" "$(M "no USB disk or CD drive" "nijednim USB diskom ni CD čitačem")"
+    elif [ "$n" -gt 0 ]; then
+        row "$(M WARNING UPOZORENJE)" "$(M "same USB controller as" "isti USB kontroler kao") $list"
+        row "" "$(M "move the DAC or these devices to another USB port (lsusb -t)" "premesti DAC ili ove uređaje na drugi USB port (lsusb -t)")"
+    else
+        row "$(M "Shares controller with" "Deli kontroler sa")" "$list ($(M "all ports are on one controller" "svi portovi su na jednom kontroleru"))"
+    fi
+}
+
 # DAC i plejer: show_dac <broj> <dac.env> <servis>
 show_dac() {
     local p=$1 env=$2 s=$3 pid st
@@ -47,6 +81,7 @@ show_dac() {
             row "$(M Rates Frekvencije)" "$DAC_RATES"
             row "DSD" "$DAC_DSD_MODE, max $DAC_DSD_MAX"
             row "$(M "USB controller" "USB kontroler")" "$DAC_USB_CONTROLLER"
+            usb_shared "$DAC_USB_CONTROLLER"
             st=$(tr '\n' ' ' < "/proc/asound/card$DAC_CARD_INDEX/pcm0p/sub0/hw_params" 2>/dev/null)
             row "$(M Now Trenutno)" "${st:-$(M closed zatvoren)}"
         else
