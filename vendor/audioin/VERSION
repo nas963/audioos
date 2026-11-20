@@ -1,0 +1,4 @@
+commit=84d5d97
+date=2026-11-20
+subject=AudioIn: slusanje i snimanje analognog ulaza za Lyrion (timeshift, markeri, podela na pesme, MusicBrainz, izvoz, premestanje u biblioteku)
+plugin_version=0.1.0

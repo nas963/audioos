@@ -19,14 +19,14 @@ PROFILE=${PROFILE:-vm-test}
 if [ "$PROFILE" = vmware ]; then
     # 4 jezgra bez HT-a, disk automatski na /music (kao nuc), mrežni folder na kraju
     MUSIC=/music; ISO_KERNEL=3; SQ_CPU=3
-    SHARES="Muzika CD-Rips"; SMB_SHARE=Muzika; SMB_PATH=Svasta/smbtest.txt; LMS_DIR=/music
+    SHARES="Muzika CD-Rips AudioIn-Rips"; SMB_SHARE=Muzika; SMB_PATH=Svasta/smbtest.txt; LMS_DIR=/music
 elif [ "$PROFILE" = nuc ]; then
     # QEMU 2 jezgra / 4 niti: izolovano celo jezgro (CPU 2+3), disk automatski na /music
     MUSIC=/music; ISO_KERNEL=2-3; SQ_CPU=2
-    SHARES="Muzika CD-Rips"; SMB_SHARE=Muzika; SMB_PATH=Svasta/smbtest.txt; LMS_DIR=/music
+    SHARES="Muzika CD-Rips AudioIn-Rips"; SMB_SHARE=Muzika; SMB_PATH=Svasta/smbtest.txt; LMS_DIR=/music
 else
     MUSIC=/mnt/wd16tb; ISO_KERNEL=3; SQ_CPU=3
-    SHARES="Muzika Svasta playlists CD-Rips"; SMB_SHARE=Svasta; SMB_PATH=smbtest.txt; LMS_DIR=/mnt/wd16tb/Muzika/CD
+    SHARES="Muzika Svasta playlists CD-Rips AudioIn-Rips"; SMB_SHARE=Svasta; SMB_PATH=smbtest.txt; LMS_DIR=/mnt/wd16tb/Muzika/CD
 fi
 SMB_FILE=$MUSIC/Svasta/smbtest.txt
 TRACK="$MUSIC/Muzika/CD/Audio\$OS Test/01 Noise 48k16.flac"
@@ -75,6 +75,7 @@ echo "Samba:"
 check "nmbd isključen"                    r '! systemctl is-active --quiet nmbd'
 shares=$(smbclient -N -p 4450 -L //127.0.0.1 2>/dev/null)
 check "folder CD-Rips (squeezeboxserver)"  r 'test "$(stat -c %U /data/CD-Rips)" = squeezeboxserver'
+check "folder AudioIn-Rips (squeezeboxserver)" r 'test "$(stat -c %U /data/AudioIn-Rips)" = squeezeboxserver'
 for s in $SHARES; do
     check "deljenje $s vidljivo"          grep -qw "$s" <<< "$shares"
 done
@@ -98,6 +99,15 @@ check "/run/audiocd (keš za Play)"        r 'test "$(stat -c %U /run/audiocd)" 
 for _ in $(seq 1 30); do rpc "" '["audiocd","status"]' | jq -e '.result' >/dev/null 2>&1 && break; sleep 2; done
 check "plugin učitan (audiocd status)"    bash -c "curl -s -m 10 -d '{\"id\":1,\"method\":\"slim.request\",\"params\":[\"\",[\"audiocd\",\"status\"]]}' http://127.0.0.1:9000/jsonrpc.js | jq -e .result"
 rpc "" '["audiocd","status"]' | head -c 300 | sed 's/^/        /'; echo
+
+echo "Analogni ulaz (AudioIn):"
+check "plugin instaliran, audioin-tap izvršan" r 'test -f /var/lib/squeezeboxserver/Plugins/AudioIn/install.xml && test -x /var/lib/squeezeboxserver/Plugins/AudioIn/Bin/audioin-tap'
+check "alati: arecord flac metaflac"       r 'for t in arecord flac metaflac; do command -v $t || exit 1; done'
+check "squeezeboxserver u grupi audio"     r 'id -nG squeezeboxserver | grep -qw audio'
+check "/run/audioin (tmpfiles)"            r 'test "$(stat -c %U /run/audioin)" = squeezeboxserver'
+for _ in $(seq 1 30); do rpc "" '["audioin","status"]' | jq -e '.result' >/dev/null 2>&1 && break; sleep 2; done
+check "plugin učitan (audioin status)"     bash -c "curl -s -m 10 -d '{\"id\":1,\"method\":\"slim.request\",\"params\":[\"\",[\"audioin\",\"status\"]]}' http://127.0.0.1:9000/jsonrpc.js | jq -e .result"
+rpc "" '["audioin","status"]' | head -c 300 | sed 's/^/        /'; echo
 
 echo "LMS plugini i SR11 bridge:"
 check "plugini iz LMS_PLUGINS instalirani" r '! /usr/local/sbin/audioos-lms-plugins --list | grep -qE "not installed|nije instaliran"'

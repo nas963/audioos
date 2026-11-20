@@ -131,6 +131,21 @@ find "$PLUGINS/UnifiedMusic" -type d -exec chmod 755 {} +
 find "$PLUGINS/UnifiedMusic" -type f -exec chmod 644 {} +
 install -m 644 "$UNIFIED/VERSION" "$SHARE/unifiedmusic.version"
 
+say "Analogni ulaz (AudioIn)"
+# vendor/audioin: tools/vendor-audioin.sh. Slušanje i snimanje analognog izvora sa zvučne kartice
+# (arecord, flac). Snimci idu u AUDIOIN_RIPS_DIR (/data/AudioIn-Rips, Samba deljenje AudioIn-Rips).
+AUDIOIN=$REPO/vendor/audioin
+[ -f "$AUDIOIN/AudioIn/install.xml" ] || die "nema $AUDIOIN (pokreni tools/vendor-audioin.sh)"
+rm -rf "$PLUGINS/AudioIn"
+cp -r "$AUDIOIN/AudioIn" "$PLUGINS/AudioIn"
+chown -R squeezeboxserver:nogroup "$PLUGINS/AudioIn"
+find "$PLUGINS/AudioIn" -type d -exec chmod 755 {} +
+find "$PLUGINS/AudioIn" -type f -exec chmod 644 {} +
+chmod 755 "$PLUGINS/AudioIn/Bin/audioin-tap"
+install -m 644 "$AUDIOIN/system/tmpfiles-audioin.conf" /etc/tmpfiles.d/audioin.conf
+install -m 644 "$AUDIOIN/VERSION" "$SHARE/audioin.version"
+usermod -aG audio squeezeboxserver
+
 say "LMS plugini iz repozitorijuma (LMS_PLUGINS)"
 # Material Skin, Music & Artist Information, Qobuz, TIDAL, UPnP/DLNA i Chromecast bridge,
 # Radio Paradise i Cast Now Playing (iz LMS_EXTRA_REPOS): kao iz LMS plugin managera

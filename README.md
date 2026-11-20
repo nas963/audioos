@@ -55,6 +55,22 @@ bash tools/vendor-audiocd.sh /c/AI/Roon/CD-plugin
 
 Ofset drajva (AccurateRip) se podešava u podešavanjima plugina; za ASUS SDRW-08U7M-U je +6.
 
+## Analogni ulaz (AudioIn)
+
+ISO sadrži plugin AudioIn: slušanje analognog izvora sa zvučne kartice (gramofon preko phono
+pretpojačala, kasetofon, tjuner) na bilo kom plejeru, uz pauzu u RAM baferu. Snimanje cele strane,
+podela na pesme, MusicBrainz, izvoz u FLAC i premeštanje u biblioteku. Snimci idu u
+`AUDIOIN_RIPS_DIR` (`/data/AudioIn-Rips`, Samba deljenje `AudioIn-Rips`). Kartica, ulazi i
+rezolucija se biraju u podešavanjima plugina. Uputstvo za integraciju je `INTEGRATION.md` u
+repozitorijumu plugina (nas963/lyrion-audioin-plugin). Osvežavanje (poslednji tag ili HEAD), pa novi ISO:
+
+```bash
+bash tools/vendor-audioin.sh /c/AI/Roon/AudioIn-plugin
+```
+
+Kartica za snimanje treba da bude odvojena od DAC-a: kartica sa jednim taktom (Omega, Scarlett)
+dok je ulaz otvoren ne može da pusti drugu frekvenciju.
+
 ## Cast plugin (CastNowPlaying)
 
 ISO sadrži plugin Cast Now Playing: ekran sa pesmom koja svira (omot, naslov, izvođač, album,

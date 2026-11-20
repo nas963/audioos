@@ -1,4 +1,4 @@
-commit=2b213b5
-date=2026-11-14
-subject=Paket nosi vreme pravljenja, da LMS osvezi kes stringova
-plugin_version=1.0.2
+commit=72eb4c7
+date=2026-11-20
+subject=Izbor foldera: bez traka za pomeranje i lomljenja dugmeta, skriven red za nov folder na prvom nivou, naziv bez (2)
+plugin_version=1.1.1

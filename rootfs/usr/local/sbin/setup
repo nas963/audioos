@@ -79,6 +79,7 @@ P MUSIC_DEV     music hidden   "Disk (MUSIC_DEV)"                 "With MUSIC_AU
 P MUSIC_SHARE   music hidden   "Network folder|Mrežni folder"    "Network music folder (SMB) instead of a disk: //server/share.|Mrežni folder sa muzikom (SMB) umesto diska: //server/deljenje."
 P HDD_SPINDOWN_MIN music int   "HDD spin-down (min)|HDD spavanje (min)" "Minutes of inactivity before the disk stops. 0 = never.|Posle koliko minuta neaktivnosti disk staje. 0 = nikad." "0-330"
 P CD_RIPS_DIR   music text     "CD rips folder|Folder za CD rip-ove" "Where the CD plugin saves rips (Samba share CD-Rips).|Gde CD plugin snima rip-ove (Samba deljenje CD-Rips)." '^/[^ ]*$'
+P AUDIOIN_RIPS_DIR music text "Recordings folder (AudioIn)|Folder za snimke (AudioIn)" "Where the AudioIn plugin saves analog input recordings (Samba share AudioIn-Rips).|Gde AudioIn plugin snima analogni ulaz (Samba deljenje AudioIn-Rips)." '^/[^ ]*$'
 
 # Mreža
 P HOST_NAME     net hostname "Server name|Ime servera"          "Name on the network (Samba, router, ssh). Empty = from installation.|Ime na mreži (Samba, ruter, ssh). Prazno = iz instalacije."
@@ -752,7 +753,7 @@ pending_text() {
 }
 
 apply_changes() {
-    local out rc old_music=${CUR[MUSIC_DIR]} old_rips=${CUR[CD_RIPS_DIR]} reboot="" t; t=$(M Apply Primena)
+    local out rc old_music=${CUR[MUSIC_DIR]} old_rips=${CUR[CD_RIPS_DIR]} old_ain=${CUR[AUDIOIN_RIPS_DIR]} reboot="" t; t=$(M Apply Primena)
     [ "$(pending_count)" -gt 0 ] || { msg "$t" "$(M "No changes." "Nema izmena.")"; return 0; }
     ask "$t" "$(M "Write and apply the changes?" "Upisati i primeniti izmene?")\n\n$(pending_text)" "$(M Apply Primeni)" "$(M Back Nazad)" || return 0
     save_pending
@@ -765,6 +766,7 @@ apply_changes() {
     PEND=(); load_values
     [ "${CUR[MUSIC_DIR]}" != "$old_music" ] && replace_path "$old_music" "${CUR[MUSIC_DIR]}" "$(label MUSIC_DIR)"
     [ "${CUR[CD_RIPS_DIR]}" != "$old_rips" ] && replace_path "$old_rips" "${CUR[CD_RIPS_DIR]}" "$(label CD_RIPS_DIR)"
+    [ "${CUR[AUDIOIN_RIPS_DIR]}" != "$old_ain" ] && replace_path "$old_ain" "${CUR[AUDIOIN_RIPS_DIR]}" "$(label AUDIOIN_RIPS_DIR)"
     if [ $rc -ne 0 ]; then
         msg "$(M "Apply failed" "Greška pri primeni")" "$(M "Settings were written, but audioos-apply failed:" "Podešavanja su upisana, ali audioos-apply nije uspeo:")\n\n$(tail -8 <<< "$out")"
         return 0
