@@ -1,4 +1,4 @@
-commit=72eb4c7
-date=2026-11-20
-subject=Izbor foldera: bez traka za pomeranje i lomljenja dugmeta, skriven red za nov folder na prvom nivou, naziv bez (2)
-plugin_version=1.1.1
+commit=8ea54fa
+date=2026-11-23
+subject=Stranica: Pauza/Nastavi i Stop dok plejer svira CD; Ripuj nudi da prvo zaustavi slusanje
+plugin_version=1.2.0

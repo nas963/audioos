@@ -48,7 +48,7 @@ use Plugins::AudioCD::Ripper;
 use Plugins::AudioCD::State;
 use Plugins::AudioCD::Tools;
 
-our $VERSION = '1.1.1';
+our $VERSION = '1.2.0';
 
 use constant HELPER_POLL   => 2;     # s, polling drajva u pomocnom procesu (rezerva za udev)
 use constant SYNC_INTERVAL => 1;     # s, pauza pomocnika prati zauzet drajv (i odlozena provera)
@@ -584,6 +584,7 @@ sub _cli_rip {
 		profile => _param($request, 'profile'),
 		dir     => _param($request, 'dir'),
 		eject   => _param($request, 'eject'),
+		stop_cache => _param($request, 'stop_cache') ? 1 : 0,    # prvo prekini izvlacenje za slusanje
 	);
 	_done($request, $id, $err, id => $id);
 }
