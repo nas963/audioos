@@ -90,17 +90,20 @@ sudo audioos-lms-plugins CastNowPlaying
 
 ## Ostali LMS plugini
 
-ISO sadrži i ove plugine, a Material je podrazumevani web skin:
+ISO sadrži i ove plugine. Material je podrazumevani web skin i odmah prikazuje tehničke
+podatke (format, bitovi, frekvencija): u `prefs/plugin/material-skin.prefs` je upisano
+serversko „Save as default" sa `techInfo` i `browseTechInfo`.
 
 | Plugin | Odakle |
 |---|---|
-| Material Skin, Music & Artist Information, Qobuz, TIDAL, UPnP/DLNA Bridge, Chromecast Bridge (CastBridge), Radio Paradise | zvanični LMS repozitorijum (`LMS_PLUGINS` u defaults.conf) |
+| Material Skin, Music & Artist Information, Qobuz, TIDAL, YouTube, UPnP/DLNA Bridge, Chromecast Bridge (CastBridge), Radio Paradise | zvanični LMS repozitorijum (`LMS_PLUGINS` u defaults.conf) |
 | Cast Now Playing | repozitorijum plugina (`LMS_EXTRA_REPOS`), vidi gore |
 | Unified Music | `vendor/unifiedmusic` (nas963/lyrion-unified-music) |
 
 Plugini iz repozitorijuma se pri pravljenju ISO-a preuzimaju i proveravaju (SHA1) i
 instaliraju kao iz LMS plugin managera, pa ih LMS posle sam ažurira (Settings > Plugins).
-Prijave za Qobuz i TIDAL se unose posle instalacije; ne nalaze se u ISO-u. Na već
+Prijave za Qobuz i TIDAL i YouTube API ključ (podešavanja YouTube plugina) se unose posle
+instalacije; ne nalaze se u ISO-u. Na već
 instaliranom sistemu, plugini sa liste koji nedostaju:
 
 ```bash

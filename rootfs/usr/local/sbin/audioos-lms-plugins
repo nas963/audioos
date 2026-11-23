@@ -214,6 +214,14 @@ if printf '%s\n' "${ok[@]}" | grep -qx MaterialSkin && [ -f "$SERVER_PREFS" ]; t
         echo "skin: material" >> "$SERVER_PREFS"
     fi
 fi
+# Material: podrazumevana podešavanja na serveru (isto što i Interface -> "Save as default"),
+# važe za svaki pregledač koji ih još nema: tehnički podaci (format, bitovi, frekvencija)
+# na Now Playing ekranu i u listama. Postojeći "defaults" se ne dira.
+MATERIAL_PREFS=$LMS_DIR/prefs/plugin/material-skin.prefs
+if printf '%s\n' "${ok[@]}" | grep -qx MaterialSkin && ! grep -q '^defaults:' "$MATERIAL_PREFS" 2>/dev/null; then
+    [ -s "$MATERIAL_PREFS" ] || echo '---' > "$MATERIAL_PREFS"
+    echo "defaults: '{\"techInfo\":true,\"browseTechInfo\":true}'" >> "$MATERIAL_PREFS"
+fi
 chown -R squeezeboxserver:nogroup "$LMS_DIR/cache/InstalledPlugins" "$LMS_DIR/prefs"
 [ "$running" = yes ] && systemctl start "$LMS_SERVICE"
 echo "$(M "Installed" "Instalirano"): ${ok[*]}"
