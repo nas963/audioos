@@ -26,10 +26,16 @@ if [ -n "${MUSIC_SHARE:-}" ]; then
     else
         opts="ro,iocharset=utf8,file_mode=0444,dir_mode=0555,noperm"
     fi
-    if [ -s "$cred" ]; then opts+=",credentials=$cred"; else opts+=",guest"; fi
+    # Guest za pisanje: prvo prijava imenom "guest" sa praznom lozinkom. Opcija guest (sec=none) je anonimna
+    # prijava; Samba tu ne priznaje vlasnistvo, pa u folder koji je sam napravio ne moze da upise fajl.
+    if [ -s "$cred" ]; then auths=("credentials=$cred")
+    elif [ $mode = rw ]; then auths=("username=guest,password=" guest)
+    else auths=(guest); fi
     ok=no
     for i in $(seq 1 30); do
-        if err=$(mount -t cifs "$MUSIC_SHARE" "$MUSIC_DIR" -o "$opts" 2>&1); then ok=yes; break; fi
+        for auth in "${auths[@]}"; do
+            if err=$(mount -t cifs "$MUSIC_SHARE" "$MUSIC_DIR" -o "$opts,$auth" 2>&1); then ok=yes; break 2; fi
+        done
         [ "${1:-}" = --now ] && [ "$i" -ge 3 ] && break
         sleep 2
     done
