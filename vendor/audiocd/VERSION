@@ -1,4 +1,4 @@
-commit=38dfafd
+commit=8f5178e
 date=2026-11-23
-subject=Rip diska sa 10+ pesama: cyanrip pise 01.flac (dopuna nulama), ne 1.flac
-plugin_version=1.2.1
+subject=Istorija ripova: dugme "Obrisi istoriju" (audiocd history_clear)
+plugin_version=1.3.0
