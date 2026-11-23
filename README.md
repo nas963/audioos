@@ -102,6 +102,8 @@ serversko „Save as default" sa `techInfo` i `browseTechInfo`.
 
 Plugini iz repozitorijuma se pri pravljenju ISO-a preuzimaju i proveravaju (SHA1) i
 instaliraju kao iz LMS plugin managera, pa ih LMS posle sam ažurira (Settings > Plugins).
+Programi za druge platforme (Windows, macOS, FreeBSD, ARM...) koje UPnP/Cast bridge i YouTube
+nose se pri tome brišu (oko 450 MB); ostaju samo oni za x86_64 Linux.
 Prijave za Qobuz i TIDAL i YouTube API ključ (podešavanja YouTube plugina) se unose posle
 instalacije; ne nalaze se u ISO-u. Na već
 instaliranom sistemu, plugini sa liste koji nedostaju:

@@ -121,6 +121,21 @@ for n in names:
 PY
 }
 
+# Programi za druge platforme (UPnPBridge, CastBridge, YouTube nose ih za sve: Windows, macOS,
+# FreeBSD, ARM...) se brišu - na x86_64 Linux-u se koriste samo *-linux-x86_64(-static),
+# yt-dlp_linux i yt-dlp. Ušteda oko 450 MB. Ažuriranje plugina iz LMS-a vraća ceo plugin.
+prune_bin() {
+    local d=$1 f n=0
+    [ -d "$d" ] && [ "$(uname -m)" = x86_64 ] || return 0
+    for f in "$d"/*; do
+        [ -f "$f" ] || continue
+        if [[ ${f##*/} =~ (\.exe|\.dll)$|freebsd|solaris|macos|darwin|linux[-_](aarch64|arm|armv5|armv6|armv7l|mips|powerpc|sparc64|x86)(-static)?$ ]]; then
+            rm -f "$f"; n=$((n + 1))
+        fi
+    done
+    [ "$n" -eq 0 ] || echo "    $(M "removed programs for other platforms" "uklonjeni programi za druge platforme"): $n"
+}
+
 ok=()
 for p in "${todo[@]}"; do
     read -r url sha ver < <(pick "$p") || true
@@ -138,6 +153,7 @@ for p in "${todo[@]}"; do
     rm -rf "$tmp/x"; mkdir -p "$tmp/x"
     extract "$tmp/$p.zip" "$p" "$tmp/x"
     [ -f "$tmp/x/install.xml" ] || { log "$(M "no install.xml in the zip" "nema install.xml u zip-u"): $p"; continue; }
+    prune_bin "$tmp/x/Bin"
     ok+=("$p")
     mkdir -p "$tmp/new"; mv "$tmp/x" "$tmp/new/$p"
 done

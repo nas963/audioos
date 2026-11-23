@@ -115,6 +115,7 @@ check "Unified Music u Plugins"            r 'test -f /var/lib/squeezeboxserver/
 check "Material je podrazumevani skin"     bash -c 'curl -s -m 10 http://127.0.0.1:9000/ | grep -q "material/"'
 check "Material: tehnički podaci podrazumevano" r 'sudo grep -q techInfo..true /var/lib/squeezeboxserver/prefs/plugin/material-skin.prefs'
 check "YouTube plugin učitan"              curl -sf -m 10 -o /dev/null http://127.0.0.1:9000/plugins/YouTube/settings/basic.html
+check "bez programa za druge platforme"     r '! ls /var/lib/squeezeboxserver/cache/InstalledPlugins/Plugins/{UPnPBridge,CastBridge,YouTube}/Bin | grep -qE ".exe$|macos|aarch64"'
 check "SR11 bridge postavljen (oba programa)" r 'test "$(sudo /usr/local/sbin/audioos-sr11-bridge status | grep -c ": SR11$")" = 2'
 check "SR11 provera pri startu LMS-a"      r 'systemctl cat lyrionmusicserver | grep -q "audioos-sr11-bridge check"'
 
