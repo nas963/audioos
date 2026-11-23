@@ -55,6 +55,8 @@ cifs-utils
 
 # Diskovi i merenje
 hdparm
+usbutils
+pciutils
 e2fsprogs
 rt-tests
 
