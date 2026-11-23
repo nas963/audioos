@@ -36,6 +36,14 @@ skenira biblioteka, oni troše propusni opseg kontrolera, pa zvuk može da zasta
 i upozorava ako postoji drugi kontroler na koji se mogu premestiti. Koji port je na kom
 kontroleru vidi se i sa `lsusb -t` (broj „Bus").
 
+Na Late 2012 Linux sva 4 spoljna porta stavlja na USB 3.0 kontroler (`00:14.0`), pa su DAC-ovi
+i CD na istom kontroleru i istom prekidu (na izolovanom jezgru). Pojedini portovi se mogu
+vratiti na poseban USB 2.0 kontroler (`00:1d.0`, gde su i unutrašnji Bluetooth i IR), čiji se
+prekidi obrađuju na ostalim jezgrima: `setup` → Procesor i latencija → **USB 2.0 portovi (CD)**
+(`MACMINI_USB2_PORTS`), npr. `4` za CD. CD je USB 2.0 uređaj, pa ništa ne gubi. Broj porta:
+uređaj `3-N` u `/sys/bus/usb/devices` (ili `lsusb -t`) je na portu N. Provereno: CD na portu
+4, oba DAC-a na portovima 1 i 2; ripovanje radi.
+
 ## Instalacija
 
 1. Napravi USB iz ISO-a (Rufus u „DD" režimu ili `dd`).

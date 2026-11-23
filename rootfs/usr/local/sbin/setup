@@ -100,6 +100,7 @@ P LMS_VERSION   sys text  "LMS version|LMS verzija"             "latest or an ex
 # Mac mini (profil macmini)
 if [ "$(cat /etc/audioos/profile 2>/dev/null)" = macmini ]; then
 P MACMINI_AUTOPOWER sys enum "Power on after power failure|Paljenje posle nestanka struje" "Mac mini 2011-2014: switches on by itself when power returns (like the macOS option).|Mac mini 2011-2014: sam se upali kad se struja vrati (kao opcija u macOS-u)." "yes=yes|da;no=no|ne"
+P MACMINI_USB2_PORTS cpu text "USB 2.0 ports (CD)|USB 2.0 portovi (CD)" "Mac mini Late 2012: USB ports (1-4, separated by spaces) moved to the separate USB 2.0 controller, e.g. 4 for the CD drive, so it does not share the controller and IRQ with the DACs. Port number: /sys/bus/usb/devices (3-N = port N). Empty = all on USB 3.0.|Mac mini Late 2012: USB portovi (1-4, razdvojeni razmakom) prebačeni na poseban USB 2.0 kontroler, npr. 4 za CD čitač, da ne deli kontroler i prekid sa DAC-ovima. Broj porta: /sys/bus/usb/devices (3-N = port N). Prazno = svi na USB 3.0." '^([1-4]( [1-4])*)?$'
 fi
 
 SECTIONS=(player dac2 cpu music net sys)

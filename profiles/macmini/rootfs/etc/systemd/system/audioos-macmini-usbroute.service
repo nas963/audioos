@@ -1,0 +1,11 @@
+[Unit]
+Description=Audio$OS - Mac mini: USB ports on the USB 2.0 controller (MACMINI_USB2_PORTS)
+ConditionPathExists=/sys/bus/pci/devices/0000:00:14.0/config
+After=systemd-udevd.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash /usr/local/lib/audioos/macmini-usbroute.sh
+
+[Install]
+WantedBy=multi-user.target
