@@ -31,7 +31,7 @@ mv "$tmp/src/AudioCD" "$DST/AudioCD"
 mv "$tmp/system" "$DST/system"
 mv "$tmp/LICENSE" "$DST/LICENSE"
 {
-    echo "commit=$(git -C "$SRC" rev-parse --short "$REV")"
+    echo "commit=$(git -C "$SRC" rev-parse --short "$REV^{commit}")"    # ^{commit}: anotiran tag -> commit, ne objekat taga
     echo "date=$(git -C "$SRC" log -1 --format=%cs "$REV")"
     echo "subject=$(git -C "$SRC" log -1 --format=%s "$REV")"
     echo "plugin_version=$VER"

@@ -1,4 +1,4 @@
-commit=8ea54fa
+commit=38dfafd
 date=2026-11-23
-subject=Stranica: Pauza/Nastavi i Stop dok plejer svira CD; Ripuj nudi da prvo zaustavi slusanje
-plugin_version=1.2.0
+subject=Rip diska sa 10+ pesama: cyanrip pise 01.flac (dopuna nulama), ne 1.flac
+plugin_version=1.2.1
