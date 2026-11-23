@@ -37,16 +37,25 @@ sudo setup
 
 Muzika i diskovi → Disk sa muzikom → **mrežni folder**, pa:
 - adresa, npr. `//192.168.1.201/Muzika` (Windows, NAS ili Samba na pravom serveru),
-- korisnik i lozinka na tom serveru, ili prazno za guest pristup.
+- korisnik i lozinka na tom serveru, ili prazno za guest pristup,
+- da li se montira i za pisanje (podrazumevano ne).
 
-Primeni izmene. Folder se montira samo za čitanje na `/music` i LMS ponovo pregleda
-biblioteku. Lozinka se čuva u `/etc/audioos/music-share.cred`, koji čita samo root.
+Primeni izmene. Folder se montira na `/music` (samo za čitanje, osim ako je izabrano
+pisanje) i LMS ponovo pregleda biblioteku. Sa pisanjem (`MUSIC_SHARE_WRITE=yes`) CD i
+AudioIn plugin mogu da premeste album u biblioteku; server mora da dozvoli pisanje tom
+korisniku ili guest-u. Lozinka se čuva u `/etc/audioos/music-share.cred`, koji čita samo root.
 Montira se pri svakom bootu; ako server tada nije dostupan, sistem čeka do 60 s.
 
 Bez menija:
 
 ```bash
 sudo setup --set MUSIC_SHARE=//192.168.1.201/Muzika --apply
+```
+
+Pisanje u mrežni folder (uključi / isključi):
+
+```bash
+sudo setup --set MUSIC_SHARE_WRITE=yes --apply
 ```
 
 ## Drugi virtuelni disk

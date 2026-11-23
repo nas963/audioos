@@ -178,6 +178,9 @@ if [ "$PROFILE" = vmware ]; then
     echo "Mrežni folder (MUSIC_SHARE):"
     check "setup: mrežni folder //127.0.0.1/CD-Rips na /music" r 'sudo touch /data/CD-Rips/.audioos-share-test; sudo setup --set MUSIC_SHARE=//127.0.0.1/CD-Rips --apply >/dev/null 2>&1; test "$(findmnt -no FSTYPE /music)" = cifs && test -f /music/.audioos-share-test'
     check "LMS radi posle promene"     r 'systemctl is-active --quiet lyrionmusicserver'
+    check "mrežni folder: samo za čitanje" r 'test "$(findmnt -no OPTIONS /music | cut -d, -f1)" = ro && ! sudo -u squeezeboxserver touch /music/.audioos-rw-test 2>/dev/null'
+    check "setup: MUSIC_SHARE_WRITE=yes -> pisanje" r 'sudo setup --set MUSIC_SHARE_WRITE=yes --apply >/dev/null 2>&1; test "$(findmnt -no OPTIONS /music | cut -d, -f1)" = rw && sudo -u squeezeboxserver touch /music/.audioos-rw-test && test -f /data/CD-Rips/.audioos-rw-test; sudo rm -f /data/CD-Rips/.audioos-rw-test'
+    check "setup: MUSIC_SHARE_WRITE=no -> nazad ro" r 'sudo setup --set MUSIC_SHARE_WRITE=no --apply >/dev/null 2>&1; test "$(findmnt -no OPTIONS /music | cut -d, -f1)" = ro'
     check "setup: nazad na disk"       r 'sudo setup --set MUSIC_SHARE= --apply >/dev/null 2>&1; test "$(findmnt -no LABEL /music)" = audioos-music'
 fi
 

@@ -10,14 +10,22 @@ set -u
 audioos_load_config
 mkdir -p "$MUSIC_DIR" "$AUDIOOS_RUN"
 
-# Mrežni folder (MUSIC_SHARE=//server/deljenje): montira se umesto diska, samo za čitanje.
+# Mrežni folder (MUSIC_SHARE=//server/deljenje): montira se umesto diska, samo za čitanje;
+# sa MUSIC_SHARE_WRITE=yes i za pisanje (CD/AudioIn plugin: "Premesti u biblioteku"; server mora
+# da dozvoli pisanje tom korisniku ili guest-u). Isti folder u drugom modu (ro/rw) se ponovo montira.
 # Pri bootu mreža možda još nije spremna - pokušava se do 60 s.
 if [ -n "${MUSIC_SHARE:-}" ]; then
+    mode=ro; [ "${MUSIC_SHARE_WRITE:-no}" = yes ] && mode=rw
     cur=$(findmnt -no SOURCE --mountpoint "$MUSIC_DIR" 2>/dev/null | head -1)
-    [ "$cur" = "$MUSIC_SHARE" ] && exit 0
+    cur_mode=$(findmnt -no OPTIONS --mountpoint "$MUSIC_DIR" 2>/dev/null | head -1 | cut -d, -f1)
+    [ "$cur" = "$MUSIC_SHARE" ] && [ "$cur_mode" = "$mode" ] && exit 0
     [ -n "$cur" ] && { umount "$MUSIC_DIR" 2>/dev/null || umount -l "$MUSIC_DIR"; }
     cred=/etc/audioos/music-share.cred
-    opts="ro,iocharset=utf8,file_mode=0444,dir_mode=0555,noperm"
+    if [ $mode = rw ]; then
+        opts="rw,iocharset=utf8,file_mode=0666,dir_mode=0777,noperm"
+    else
+        opts="ro,iocharset=utf8,file_mode=0444,dir_mode=0555,noperm"
+    fi
     if [ -s "$cred" ]; then opts+=",credentials=$cred"; else opts+=",guest"; fi
     ok=no
     for i in $(seq 1 30); do
@@ -26,7 +34,7 @@ if [ -n "${MUSIC_SHARE:-}" ]; then
         sleep 2
     done
     if [ $ok = yes ]; then
-        log "$(M "network music folder" "mrežni folder sa muzikom"): $MUSIC_SHARE -> $MUSIC_DIR"
+        log "$(M "network music folder" "mrežni folder sa muzikom"): $MUSIC_SHARE -> $MUSIC_DIR ($mode)"
         printf 'MUSIC_DEV_FOUND=%s\nMUSIC_FS=cifs\n' "$MUSIC_SHARE" > "$AUDIOOS_RUN/music.env"
         if systemctl is-active --quiet "$LMS_SERVICE" && lms_up; then lms_rpc "" '["rescan"]' >/dev/null; fi
     else

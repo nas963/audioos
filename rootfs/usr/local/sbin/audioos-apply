@@ -171,8 +171,12 @@ music_live() {
     local want="" cur
     cur=$(findmnt -no SOURCE --mountpoint "$MUSIC_DIR" 2>/dev/null | head -1 || true)
     if [ -n "$MUSIC_SHARE" ]; then
-        [ "$cur" = "$MUSIC_SHARE" ] && return 0
-        echo "$(M "Network music folder: mounting" "Mrežni folder sa muzikom: montiranje") $MUSIC_SHARE -> $MUSIC_DIR..."
+        # isti folder, isti mod (ro, ili rw sa MUSIC_SHARE_WRITE=yes): nista
+        local mode=ro cur_mode
+        [ "${MUSIC_SHARE_WRITE:-no}" = yes ] && mode=rw
+        cur_mode=$(findmnt -no OPTIONS --mountpoint "$MUSIC_DIR" 2>/dev/null | head -1 | cut -d, -f1 || true)
+        [ "$cur" = "$MUSIC_SHARE" ] && [ "$cur_mode" = "$mode" ] && return 0
+        echo "$(M "Network music folder: mounting" "Mrežni folder sa muzikom: montiranje") $MUSIC_SHARE -> $MUSIC_DIR ($mode)..."
     else
         if [ -n "$MUSIC_DEV" ]; then want=$(blkid -t "$MUSIC_DEV" -o device 2>/dev/null | head -1 || true); fi
         if [ -b "$cur" ] && { [ -z "$want" ] || [ "$(readlink -f "$cur")" = "$(readlink -f "$want")" ]; }; then
