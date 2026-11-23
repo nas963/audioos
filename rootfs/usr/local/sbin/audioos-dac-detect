@@ -118,7 +118,7 @@ detect() {
             echo "DAC_RATES=$rates"
             echo "DAC_MAX_RATE=$max"
             echo "DAC_DSD_MODE=$dsd_mode"
-            echo "DAC_DSD_MAX=$dsd_max"
+            printf "DAC_DSD_MAX=%q\n" "$dsd_max"
             echo "DAC_USB_CONTROLLER=$ctrl"
             printf "DAC_PLAYER=%q\n" "$pname"
         } > "$env"

@@ -730,7 +730,7 @@ sr11_now() {
 
 show_status() {
     local tmp; tmp=$(mktemp)
-    UI_LANG=$UI_LANG /usr/local/sbin/audioos-status 2>&1 | sed 's/\x1b\[[0-9;]*m//g' > "$tmp"
+    UI_LANG=$UI_LANG /usr/local/sbin/audioos-status 2>&1 | sed 's/\x1b\[[0-9;]*m//g; s/\x1b(B//g' > "$tmp"
     wt --title "$(M "System status" "Stanje sistema")" --scrolltext --textbox "$tmp" "$H" "$W"
     rm -f "$tmp"
 }
