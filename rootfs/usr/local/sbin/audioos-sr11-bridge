@@ -9,7 +9,8 @@
 # SR11_BRIDGE=on: program iz /usr/local/share/audioos/sr11bridge zamenjuje squeeze2upnp u
 # UPnPBridge pluginu - samo ako je plugin verzija na kojoj je bridge izgrađen (upnp_version);
 # original se čuva kao .orig. U upnpbridge.xml se u blok uređaja čiji naziv sadrži "SR11"
-# dodaju SR11 opcije koje nedostaju (sr11_xml.py; postojeće vrednosti se ne diraju).
+# dodaju SR11 opcije koje nedostaju (sr11_xml.py; od postojećih se ispravlja samo raw_audio_format
+# sa "raw", sa kojim bridge pada, i "pcn" u codecs).
 # Pri svakom startu LMS-a provera se ponavlja, pa i posle ažuriranja plugina iste verzije.
 # SR11_BRIDGE=off: vraća se original plugina (SR11 opcije u XML-u original ignoriše).
 set -uo pipefail

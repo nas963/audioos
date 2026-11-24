@@ -96,7 +96,7 @@ serversko „Save as default" sa `techInfo` i `browseTechInfo`.
 
 | Plugin | Odakle |
 |---|---|
-| Material Skin, Music & Artist Information, Qobuz, TIDAL, YouTube, UPnP/DLNA Bridge, Chromecast Bridge (CastBridge), Radio Paradise | zvanični LMS repozitorijum (`LMS_PLUGINS` u defaults.conf) |
+| Material Skin, Music & Artist Information, Qobuz, TIDAL, YouTube, UPnP/DLNA Bridge, Chromecast Bridge (CastBridge), Radio Paradise, DSDPlayer | zvanični LMS repozitorijum (`LMS_PLUGINS` u defaults.conf) |
 | Cast Now Playing | repozitorijum plugina (`LMS_EXTRA_REPOS`), vidi gore |
 | Unified Music | `vendor/unifiedmusic` (nas963/lyrion-unified-music) |
 
@@ -127,15 +127,21 @@ ISO sadrži izmenjeni UPnP/DLNA bridge za FiiO SR11 (squeeze2upnp + `sr11_bridge
 - zamenjuje program UPnPBridge plugina (`squeeze2upnp-linux-x86_64` i `-static`; original se čuva
   kao `.orig`), **samo ako je plugin verzija na kojoj je bridge izgrađen** (3.4.10),
 - u `upnpbridge.xml`, u blok uređaja čiji naziv sadrži „SR11", dodaje SR11 opcije koje nedostaju
-  (`sr11_xml.py`; postojeće vrednosti se ne diraju, pravi se rezervna kopija),
+  (`sr11_xml.py`: ceo preporučeni blok; od postojećih vrednosti ispravlja se samo `raw` u
+  `raw_audio_format`, sa kojim bridge pada, i `pcn` u `codecs`; pravi se rezervna kopija),
 - to proverava pri **svakom startu LMS-a**, pa i posle ažuriranja plugina koje vrati original.
 
 Kad izađe nova verzija UPnPBridge plugina, ostaje original, a `setup` / `audioos-sr11-bridge status`
 javlja da bridge treba ponovo izgraditi. SR11 se u `upnpbridge.xml` pojavi tek kad ga bridge
 pronađe u mreži; opcije se tada dodaju pri sledećem startu LMS-a, ili odmah:
 `sudo setup` -> Mreža i deljenje -> SR11 bridge sada (ili `sudo audioos-sr11-bridge`).
-`SR11_BRIDGE=off` vraća originalni plugin. Preporučene ostale vrednosti za SR11 (mode, codecs,
-sample rate...) su u `vendor/sr11bridge/README.md`. Osvežavanje posle nove izgradnje bridge-a:
+`SR11_BRIDGE=off` vraća originalni plugin.
+
+SACD (DSF/DFF) na SR11 ide preko plugina DSDPlayer (u ISO-u), kao DoP. Jednom, u podešavanjima plejera
+FiiO SR11 (samo ako DAC podržava DoP): DSDPlayer -> DSD-over-PCM, Audio -> Output level is fixed at 100%.
+SR11 tada prikazuje PCM 176.4 (DoP omot), a DAC DSD64. Plejeri koji primaju DSD direktno ne menjaju se.
+
+Osvežavanje posle nove izgradnje bridge-a:
 
 ```bash
 bash tools/vendor-sr11bridge.sh /c/AI/Roon/sr11-bridge

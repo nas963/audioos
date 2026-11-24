@@ -118,6 +118,7 @@ check "YouTube plugin učitan"              curl -sf -m 10 -o /dev/null http://1
 check "bez programa za druge platforme"     r '! ls /var/lib/squeezeboxserver/cache/InstalledPlugins/Plugins/{UPnPBridge,CastBridge,YouTube}/Bin | grep -qE ".exe$|macos|aarch64"'
 check "SR11 bridge postavljen (oba programa)" r 'test "$(sudo /usr/local/sbin/audioos-sr11-bridge status | grep -c ": SR11$")" = 2'
 check "SR11 provera pri startu LMS-a"      r 'systemctl cat lyrionmusicserver | grep -q "audioos-sr11-bridge check"'
+check "dsdplay radi (DSD za SR11)"        r '/var/lib/squeezeboxserver/cache/InstalledPlugins/Plugins/DSDPlayer/Bin/x86_64-linux/dsdplay -h 2>&1 | grep -q "^Usage:"'
 
 echo "Cast plugin (CastNowPlaying):"
 check "plugin iz repozitorijuma (InstalledPlugins)" r 'test -f /var/lib/squeezeboxserver/cache/InstalledPlugins/Plugins/CastNowPlaying/install.xml && test ! -e /var/lib/squeezeboxserver/Plugins/CastNowPlaying'

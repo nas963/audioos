@@ -50,7 +50,7 @@ scp install.sh rollback.sh sr11_xml.py SHA256SUMS squeeze2upnp-linux-x86_64-stat
 ssh -t lyrion "sudo bash ~/sr11-install/install.sh"
 ```
 Skripta proverava SHA256, čuva original (`.orig`, samo prvi put) i prethodnu verziju (`.prev`), postavlja bridge,
-pravi rezervnu kopiju `upnpbridge.xml` i u blok SR11 dodaje opcije koje nedostaju. Restartuje Lyrion.
+pravi rezervnu kopiju `upnpbridge.xml` i u blok SR11 dodaje opcije koje nedostaju (ceo preporučeni blok ispod) i izbacuje `raw` iz `raw_audio_format`. Restartuje Lyrion.
 Ako je ista verzija već instalirana, samo proveri opcije. Posle ažuriranja plugina u Lyrion-u, koje vraća originalni
 binarni, ponovi treću komandu (fajlovi ostaju u `~/sr11-install`).
 U UI plugina proveri da piše `v3.4.10 (Nov  9 2026 @ 14:27:50)` u prvim redovima loga.
@@ -91,7 +91,8 @@ Opcije u XML-u original ignoriše.
 ```
 - `accept_nexturi 1`: obavezno; sa `0` SR11 zadrži kraj pesme u baferu i ne prelazi na sledeću.
 - `mode pcm` + `wav` + `stream_length -2`: FLAC → WAV iste rezolucije, tačna dužina (SR11 ne podnosi chunked).
-- DSD: DSDPlayer plugin → "Enable DSD-over-PCM" + Audio → "Output level is fixed at 100%" → DoP stiže do DAC-a.
+- `raw_audio_format` bez `raw`: SR11 nudi audio/L16, pa bridge u `mode pcm` izabere format `*` i padne (segfault) čim krene pesma.
+- DSD: DSDPlayer plugin → "Enable DSD-over-PCM" + Audio → "Output level is fixed at 100%" → DoP stiže do DAC-a. Bez plugina Lyrion javlja `Couldn't create command line for dsf playback`. SR11 tada prikazuje PCM 176.4 (DoP omot), a DAC DSD64.
 
 ## Stanje (2026-11-09)
 - Radi: 16/44.1, hi-res, prelazi, DSD64 preko DoP (DAC pokazuje 2.8224 MHz), YouTube.
