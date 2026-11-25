@@ -9,7 +9,7 @@ for _ in $(seq 1 120); do lms_up && break; sleep 2; done
 lms_up || die "$(M "LMS is not responding" "LMS ne odgovara")"
 
 setup_player() {
-    local p=$1 sfx=$2 mac n
+    local p=$1 sfx=$2 vol=$3 mac n
     # Plejer postoji samo ako je DAC pronađen.
     [ -s "$AUDIOOS_RUN/squeezelite$sfx.args" ] || return 0
     mac=$(player_mac "$p")
@@ -19,14 +19,20 @@ setup_player() {
         sleep 2
     done
     [ "${n:-0}" -gt 0 ] || { log "$(M "local player $p did not connect to LMS" "lokalni plejer $p se nije javio LMS-u")"; return 0; }
-    # digitalVolumeControl 0 = "Output level fixed at 100%" (nema softverske jačine)
-    lms_rpc "$mac" '["playerpref","digitalVolumeControl","0"]' >/dev/null
-    lms_rpc "$mac" '["mixer","volume","100"]' >/dev/null
+    # digitalVolumeControl 0 = "Output level fixed at 100%" (nema softverske jačine); keep = jačina iz LMS-a ostaje
+    if [ "$vol" != keep ]; then
+        lms_rpc "$mac" '["playerpref","digitalVolumeControl","0"]' >/dev/null
+        lms_rpc "$mac" '["mixer","volume","100"]' >/dev/null
+    fi
     # Bez replay gain obrade
     lms_rpc "$mac" '["playerpref","replayGainMode","0"]' >/dev/null
-    log "$(M "local player $p ($mac): fixed volume 100%, no replay gain" "lokalni plejer $p ($mac): fiksna jačina 100%, bez replay gain-a")"
+    if [ "$vol" = keep ]; then
+        log "$(M "local player $p ($mac): volume as set in LMS, no replay gain" "lokalni plejer $p ($mac): jačina kako je podešena u LMS-u, bez replay gain-a")"
+    else
+        log "$(M "local player $p ($mac): fixed volume 100%, no replay gain" "lokalni plejer $p ($mac): fiksna jačina 100%, bez replay gain-a")"
+    fi
 }
 
-setup_player 1 ""
-setup_player 2 2
+setup_player 1 "" fixed
+setup_player 2 2 "$PLAYER2_VOLUME"
 exit 0

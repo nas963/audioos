@@ -63,6 +63,7 @@ P PLAYER2_NAME  dac2 text  "Player name|Ime plejera"              "Name of the s
 P DSD2_MODE     dac2 enum  "DSD"                                   "How DSD is sent to the second DAC. USB -> S/PDIF converter: dop only if the DAC behind it supports DoP, otherwise off.|Kako se DSD šalje drugom DAC-u. USB -> S/PDIF konverter: dop samo ako DAC iza njega podržava DoP, inače off." "$DSD_SPEC"
 P SQ2_RATES     dac2 enum  "Sample rates|Frekvencije"             "Sample rates the second DAC accepts. auto = ask the DAC.|Frekvencije koje drugi DAC prima. auto = pita se DAC." "$RATES_SPEC"
 P SQ2_MAX_RATE  dac2 enum  "Max sample rate|Najviša frekvencija"  "Upper limit for the second DAC. Empty = no limit.|Gornja granica za drugi DAC. Prazno = bez ograničenja." "$MAXRATE_SPEC"
+P PLAYER2_VOLUME dac2 enum "Volume|Jačina" "fixed = the system sets the second player to fixed 100% at every start and when a DAC is connected. keep = the volume set in LMS is left alone.|fixed = sistem pri svakom startu i priključenju DAC-a postavlja drugi plejer na fiksnih 100%. keep = jačina podešena u LMS-u se ne dira." "fixed=fixed 100% (bit-perfect)|fiksno 100% (bit-perfect);keep=as set in LMS|kako je podešeno u LMS-u"
 
 # CPU i latencija
 P ISOLATE_CPU   cpu cpu   "Isolated core|Izolovano jezgro"        "Core only for playback (both players). auto = last core (hybrid CPU: last P core).|Jezgro samo za reprodukciju (oba plejera). auto = poslednje (hibridni CPU: poslednje P jezgro)."

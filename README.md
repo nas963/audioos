@@ -155,7 +155,8 @@ Uključuje se u `setup` -> Drugi DAC: `auto` (druga USB zvučna kartica) ili kar
 Sa dva DAC-a izaberi kartice po imenu (i za plejer 1), da se plejeri ne zamene ako se
 DAC-ovi posle restarta jave drugim redom. Za S/PDIF konverter: DSD `dop` samo ako DAC iza
 njega podržava DoP, inače `off`. Oba plejera rade na izolovanom jezgru; baferi, upsampling
-i RT prioritet su zajednički.
+i RT prioritet su zajednički. Jačina drugog plejera je posle svakog starta fiksnih 100%;
+sa `PLAYER2_VOLUME=keep` ostaje kako je podešena u LMS-u.
 
 ```bash
 sudo setup --set DAC2_CARD=auto PLAYER2_NAME=Dnevna --apply
