@@ -11,6 +11,7 @@ use warnings;
 use utf8;
 
 use File::Path ();
+use Scalar::Util ();
 use Time::HiRes ();
 
 use Plugins::AudioCD::DiscId;
@@ -19,6 +20,10 @@ use Plugins::AudioCD::Tools;
 
 use constant WAIT_MAX => 120;    # sekundi cekanja na pesmu bez napretka
 use constant HARD_MAX => 600;    # apsolutna granica cekanja (i dok .part raste)
+use constant EARLY_SECS => 15;     # s muzike u .part pre ranog pustanja (sa secure duplo)
+use constant EARLY_DIRECT => 5;    # isto, za direktno pustanje
+use constant WAITING_TTL => 3;    # s; cekac koji se toliko nije javio vise ne drzi tekucu pesmu
+use constant EARLY_MIN_SPEED => 4; # sporiji drajv ne stize da puni brze nego sto plejer trosi
 use constant ENSURE_RETRY => 60;    # s, ponavljanje pokretanja kesa dok cd-info / proces / lookup pustaju drajv
 
 # MusicBrainz disc ID: 28 znakova base64 (+/= -> ._-), uvek se zavrsava sa '-'.
@@ -70,7 +75,11 @@ sub new {
 		last_error => undef,
 		device    => $a{device},    # string ili sub (pref se cita za svaku pesmu)
 		secure    => $a{secure},    # 0|1 ili sub
+		speed     => $a{speed},     # brzina citanja (-S) ili sub; undef = bez ogranicenja
+		early     => $a{early},     # 0|1 ili sub: pustanje dok se pesma jos izvlaci
+		direct    => $a{direct},    # 0|1 ili sub: bez ucitavanja celog diska, samo trazena pesma i sledeca
 		on_change => $a{on_change},
+		on_mismatch => $a{on_mismatch},    # pesma nije duga kao u TOC-u: u drajvu je mozda drugi disk
 		paranoia  => $a{paranoia} || Plugins::AudioCD::Tools::find('cd-paranoia') || 'cd-paranoia',
 		flac      => $a{flac} || Plugins::AudioCD::Tools::find('flac') || 'flac',
 		discid    => undef,
@@ -81,6 +90,8 @@ sub new {
 		failed    => {},
 		current   => undef,
 		waiters   => {},    # kljuc (plejer) => generacija poslednjeg cekaca
+		waiting   => {},    # kljuc => { n, t } dok cekac ceka pesmu
+		dying     => undef, # prekinuta pesma ciji proces jos drzi drajv; sledeca krece kad izadje
 	}, $class;
 }
 
@@ -95,6 +106,14 @@ sub _notify {
 sub _val { my ($v) = @_; return ref $v eq 'CODE' ? $v->() : $v }
 sub _device { my $d = _val($_[0]{device}); return defined $d && length $d ? $d : '/dev/cdrom' }
 sub _secure { return _val($_[0]{secure}) ? 1 : 0 }
+sub direct  { return _val($_[0]{direct}) ? 1 : 0 }
+
+# Opcija brzine za cd-paranoia. Drajv koji ne menja brzinu: cd-paranoia to prijavi i nastavlja.
+sub _speed_args {
+	my ($self) = @_;
+	my $s = _val($self->{speed});
+	return defined $s && $s =~ /^[1-9]\d?\z/ ? ('-S', $s) : ();
+}
 
 sub _disc_dir { "$_[0]{dir}/$_[1]" }
 sub _file { my ($self, $n) = @_; return sprintf('%s/%02d.flac', $self->_disc_dir($self->{discid}), $n) }
@@ -182,17 +201,88 @@ sub start {
 		$self->_scan_existing;
 	}
 	$self->{disc}   = $disc;
+	$self->{lengths} = Plugins::AudioCD::DiscId::track_lengths($toc);
+	# iza pesme je data pesma (enhanced CD): razmak sesija se ne racuna svuda isto, duzina se ne proverava
+	my @t = sort { $a->{n} <=> $b->{n} } @{ $toc->{tracks} };
+	$self->{no_length} = { map { $t[$_]{n} => 1 } grep { $t[ $_ + 1 ]{data} } 0 .. $#t - 1 };
 	$self->{failed} = {} unless $o{resume};
 
 	my @audio = map { $_->{n} } Plugins::AudioCD::DiscId::audio_tracks($toc);
 	$self->{tracks} = \@audio;
 	$first = $audio[0] unless defined $first && grep { $_ == $first } @audio;
 	my $cur = $self->{current} ? $self->{current}{n} : 0;
-	$self->{queue} = [ grep { !$self->{done}{$_} && !$self->{failed}{$_} && $_ != $cur } (grep { $_ >= $first } @audio), (grep { $_ < $first } @audio) ];
+	$self->{queue} = $self->_order($first, $cur);
 
 	$self->_notify;
 	$self->_pump;
 	return 1;
+}
+
+# Red izvlacenja od pesme $first: do kraja, pa od pocetka; direktno pustanje: samo ta pesma.
+sub _order {
+	my ($self, $first, $cur) = @_;
+	my @t = @{ $self->{tracks} };
+	my @o = $self->direct ? ($first) : ((grep { $_ >= $first } @t), (grep { $_ < $first } @t));
+	return [ grep { !$self->{done}{$_} && !$self->{failed}{$_} && $_ != $cur } @o ];
+}
+
+# Plejer $key sada trazi pesmu $n. Tekuca pesma koju vise niko ne slusa niti ceka se prekida (skok na
+# drugu pesmu ne sme da ceka njen kraj); ako je nekome potrebna, $n ide prva posle nje.
+sub demand {
+	my ($self, $n, $key) = @_;
+	return if $self->{done}{$n} || $self->{failed}{$n} || !grep { $_ == $n } @{ $self->{tracks} };
+	my $cur = $self->{current};
+	return if $cur && $cur->{n} == $n;
+	if (!grep { $_ == $n } @{ $self->{queue} }) {
+		return unless $self->direct;
+		push @{ $self->{queue} }, $n;
+	}
+	$self->prioritize($n) if $self->{queue}[0] != $n;
+	return if !$cur || $self->_needed($cur, $key);
+	delete $self->{current};
+	$cur->{cancelled} = 1;
+	$cur->{state}     = 'gone';
+	$self->{queue}    = $self->_order($n, 0);
+	$self->{dying}    = $cur if $cur->{job};
+	$cur->{job}->kill if $cur->{job};
+	unlink $cur->{part};
+	$self->_notify;
+	$self->_pump;
+	return;
+}
+
+# Da li tekucu pesmu cita ili ceka neki plejer osim $key.
+sub _needed {
+	my ($self, $rec, $key) = @_;
+	for my $r (@{ $rec->{readers} || [] }) {
+		return 1 if $r->{key} ne $key && $r->{fh} && defined fileno $r->{fh};
+	}
+	my $now = Time::HiRes::time();
+	for my $k (keys %{ $self->{waiting} }) {
+		my $w = $self->{waiting}{$k};
+		return 1 if $k ne $key && $w->{n} == $rec->{n} && $now - $w->{t} < WAITING_TTL;
+	}
+	return 0;
+}
+
+# Plejer $key cita rastuci fajl pesme (ProtocolHandler::Growing); slaba referenca, zatvoren se ne racuna.
+sub add_reader {
+	my ($rec, $key, $fh) = @_;
+	my $r = { key => $key, fh => $fh };
+	Scalar::Util::weaken($r->{fh});
+	push @{ $rec->{readers} }, $r;
+	return;
+}
+
+# Direktno pustanje: pesma iza $n, ako jos treba da se izvuce (za prelaz bez pauze); inace undef.
+sub next_wanted {
+	my ($self, $n) = @_;
+	return undef unless $self->direct;
+	my ($next) = grep { $_ > $n } @{ $self->{tracks} };
+	return undef if !defined $next || $self->{done}{$next} || $self->{failed}{$next};
+	return undef if $self->{current} && $self->{current}{n} == $next;
+	return undef if grep { $_ == $next } @{ $self->{queue} };
+	return $next;
 }
 
 sub prioritize {
@@ -229,7 +319,7 @@ sub busy {
 sub resumable {
 	my ($self, $id) = @_;
 	return 0 unless defined $id && defined $self->{discid} && $id eq $self->{discid};
-	return 0 if $self->busy || !@{ $self->{tracks} };
+	return 0 if $self->busy || !@{ $self->{tracks} } || $self->direct;
 	return (grep { !$self->{done}{$_} && !$self->{failed}{$_} } @{ $self->{tracks} }) ? 1 : 0;
 }
 
@@ -254,6 +344,7 @@ sub stop {
 	$self->{queue} = [];
 	if (my $rec = delete $self->{current}) {
 		$rec->{cancelled} = 1;
+		$rec->{state} = 'gone';
 		$rec->{job}->kill if $rec->{job};
 		unlink $rec->{part};
 	}
@@ -274,15 +365,50 @@ sub clear {
 	return;
 }
 
+# Deo tekuce pesme koji je izvucen (0..0.99), po velicini .part: kompresija se procenjuje iz gotovih
+# pesama istog diska, a dok ih nema 0.65. Procena se menja, pa vrednost samo raste.
+sub _current_part {
+	my ($self) = @_;
+	my $rec = $self->{current} or return 0;
+	my $len = $self->{lengths} || {};
+	my $secs = $len->{ $rec->{n} } or return 0;
+	my ($b, $s) = (0, 0);
+	for my $n (keys %{ $self->{done} }) {
+		my $l = $len->{$n} or next;
+		$b += -s $self->_file($n) || 0;
+		$s += $l;
+	}
+	my $rate = $s && $b ? $b / $s : BYTES_PER_SEC * 0.65;
+	my $f = (-s $rec->{part} || 0) / ($secs * $rate);
+	$f = 0.99 if $f > 0.99;
+	$rec->{shown} = $f if $f > ($rec->{shown} // 0);
+	return $rec->{shown} // 0;
+}
+
+# Procenat diska po trajanju pesama, ukljucujuci deo tekuce.
+sub _percent {
+	my ($self) = @_;
+	my $len = $self->{lengths} || {};
+	my ($all, $have) = (0, 0);
+	for my $n (@{ $self->{tracks} }) {
+		my $l = $len->{$n} || 1;
+		$all  += $l;
+		$have += $l if $self->{done}{$n};
+	}
+	return 0 unless $all;
+	$have += $self->_current_part * ($len->{ $self->{current}{n} } || 1) if $self->{current};
+	return int($have / $all * 100);
+}
+
 sub status {
 	my ($self) = @_;
-	my $total = scalar @{ $self->{tracks} };
 	my @done  = sort { $a <=> $b } keys %{ $self->{done} };
 	return {
 		done    => \@done,
 		failed  => [ sort { $a <=> $b } keys %{ $self->{failed} } ],
 		current => $self->{current} ? $self->{current}{n} : undef,
-		percent => $total ? int(@done / $total * 100) : 0,
+		percent => $self->_percent,
+		direct  => $self->direct,
 	};
 }
 
@@ -309,6 +435,7 @@ sub waiter {
 		hard     => $t0 + $hm,
 		size     => -1,
 		ensure   => $a{ensure},              # sub($discid, $n) -> ($ok, $err): pokreni kes (State::request_cache)
+		early    => $a{early},               # bajtova u .part za rano pustanje; undef = cekaj celu pesmu
 		retry_to => $t0 + ENSURE_RETRY,
 	}, 'Plugins::AudioCD::Cache::Waiter';
 }
@@ -319,6 +446,30 @@ sub part_size {
 	my $c = $self->{current};
 	return undef unless $c && defined $n && $c->{n} == $n;
 	return -s $c->{part} || 0;
+}
+
+# Trajanje pesme iz TOC-a (s), tacno na sektor.
+sub track_secs {
+	my ($self, $discid, $n) = @_;
+	return undef unless defined $discid && defined $self->{discid} && $discid eq $self->{discid};
+	return $self->{lengths} ? $self->{lengths}{$n} : undef;
+}
+
+# Najmanja velicina .part za rano pustanje (procena za flac -0); undef = rano pustanje iskljuceno.
+sub early_bytes {
+	my ($self) = @_;
+	return undef unless _val($self->{early}) || $self->direct;
+	my $s = _val($self->{speed});
+	return undef if defined $s && $s =~ /^\d+\z/ && $s < EARLY_MIN_SPEED;
+	return int(($self->direct ? EARLY_DIRECT : EARLY_SECS) * ($self->_secure ? 2 : 1) * BYTES_PER_SEC * 0.65);
+}
+
+# Pesma koja se upravo izvlaci: zapis { part, state } ili undef. state: 'part' (raste), 'done'
+# (gotova; .part je preimenovan, otvoren fajl ostaje isti) ili 'gone' (prekinuta ili neuspela).
+sub growing {
+	my ($self, $discid, $n) = @_;
+	return undef unless defined $discid && defined $self->{discid} && $discid eq $self->{discid};
+	return defined $self->part_size($n) ? $self->{current} : undef;
 }
 
 # ---------- izvlacenje ----------
@@ -347,14 +498,14 @@ sub argv_for {
 		push @tags, '-T', "$k=" . _clean($v) if defined $v && $v ne '';
 	}
 	return Plugins::AudioCD::Jobs::low_prio(Plugins::AudioCD::Jobs::pipeline(
-		[ $self->{paranoia}, ($self->_secure ? () : '-Z'), '-d', $self->_device, $n, '-' ],
+		[ $self->{paranoia}, ($self->_secure ? () : '-Z'), $self->_speed_args, '-d', $self->_device, $n, '-' ],
 		[ $self->{flac}, '-0', '--silent', '-f', @tags, '-o', $part, '-' ],
 	));
 }
 
 sub _pump {
 	my ($self) = @_;
-	return if $self->{current} || $self->{pumping};
+	return if $self->{current} || $self->{pumping} || $self->{dying};
 	local $self->{pumping} = 1;
 	while (!$self->{current} && @{ $self->{queue} }) {
 		my $n = shift @{ $self->{queue} };
@@ -367,7 +518,7 @@ sub _pump {
 sub _spawn {
 	my ($self, $n) = @_;
 	my $final = $self->_file($n);
-	my $rec = { n => $n, final => $final, part => "$final.part", tail => [] };
+	my $rec = { n => $n, final => $final, part => "$final.part", state => 'part', tail => [] };
 	$self->{current} = $rec;
 	my $job = eval {
 		$self->{spawn}->(
@@ -387,17 +538,53 @@ sub _spawn {
 	return;
 }
 
+# Trajanje iz FLAC zaglavlja (s) ili undef ako nije FLAC / nepoznato.
+sub _flac_secs {
+	my ($f) = @_;
+	open my $fh, '<:raw', $f or return undef;
+	my $n = read $fh, my $b, 26;
+	close $fh;
+	return undef unless defined $n && $n == 26 && substr($b, 0, 4) eq 'fLaC';
+	my ($hi, $lo) = unpack 'NN', substr($b, 18, 8);
+	my $rate    = $hi >> 12;
+	my $samples = ($hi & 0xF) * 4294967296 + $lo;
+	return $rate && $samples ? $samples / $rate : undef;
+}
+
+# Izvucena pesma mora da bude duga kao u TOC-u diska kome kes pripada (TOC je zaokruzen na sekundu).
+sub _length_ok {
+	my ($self, $rec) = @_;
+	return 1 if $self->{no_length} && $self->{no_length}{ $rec->{n} };
+	my $want = $self->{lengths} ? $self->{lengths}{ $rec->{n} } : undef;
+	my $got  = _flac_secs($rec->{part});
+	return 1 unless defined $want && defined $got;
+	return 1 if abs($got - $want) <= 2;
+	warn sprintf("Cache: pesma %d traje %.1f s umesto %d s; odbacena\n", $rec->{n}, $got, $want);
+	return 0;
+}
+
 sub _on_exit {
 	my ($self, $rec, $status) = @_;
 	return if $rec->{finished}++;
 	if ($rec->{cancelled}) {
-		unlink $rec->{part};
+		unlink $rec->{part} unless $self->{current} && $self->{current}{part} eq $rec->{part};
+		if ($self->{dying} && $self->{dying} == $rec) {
+			$self->{dying} = undef;
+			$self->_pump;
+		}
 		return;
 	}
-	if ($status == 0 && -s $rec->{part}) {
+	my $mismatch = 0;
+	if ($status == 0 && -s $rec->{part} && !$self->_length_ok($rec)) {
+		unlink $rec->{part};
+		$self->{failed}{ $rec->{n} } = 1;
+		$mismatch = 1;
+	}
+	elsif ($status == 0 && -s $rec->{part}) {
 		chmod 0644, $rec->{part};
 		if (rename $rec->{part}, $rec->{final}) {
 			$self->{done}{ $rec->{n} } = 1;
+			$rec->{state} = 'done';
 		}
 		else {
 			warn "Cache: rename $rec->{part}: $!\n";
@@ -409,9 +596,13 @@ sub _on_exit {
 		unlink $rec->{part};
 		$self->{failed}{ $rec->{n} } = 1;
 	}
+	$rec->{state} = 'gone' if $rec->{state} ne 'done';
 	delete $self->{current} if $self->{current} && $self->{current} == $rec;
 	$self->_notify;
 	$self->_pump;
+	if ($mismatch && $self->{on_mismatch}) {
+		eval { $self->{on_mismatch}->(); 1 } or warn "Cache on_mismatch: $@";
+	}
 	return;
 }
 
@@ -420,13 +611,34 @@ package Plugins::AudioCD::Cache::Waiter;
 use strict;
 use warnings;
 
-# poll($active) -> ('stop') | ('ready', $path) | ('fail', $razlog) | ('wait')
+# poll($active) -> ('stop') | ('ready', $path) | ('early') | ('fail', $razlog) | ('wait')
 #   stop: cekac je zastareo (noviji za isti plejer, ili LMS vise ne ceka ovu pesmu); bez callback-a
-#   wait: pesma je pomerena na pocetak reda; rok se produzava dok .part raste (najvise hard_max)
+#   wait: pesma je na redu (Cache::demand); rok se produzava dok .part raste (najvise hard_max)
 sub poll {
 	my ($self, $active) = @_;
 	my $c = $self->{cache};
 	return ('stop') if !$active || ($c->{waiters}{ $self->{key} } // 0) != $self->{gen};
+	my @r = $self->_poll;
+	if ($r[0] eq 'wait') { $c->{waiting}{ $self->{key} } = { n => $self->{n}, t => Time::HiRes::time() } }
+	else                 { delete $c->{waiting}{ $self->{key} } }
+	$self->_ahead if $r[0] =~ /^(?:ready|early)\z/;
+	return @r;
+}
+
+# Direktno pustanje: posle trazene pesme izvlaci se jos samo sledeca.
+sub _ahead {
+	my ($self) = @_;
+	my $c = $self->{cache};
+	my $next = $c->next_wanted($self->{n});
+	return unless defined $next;
+	if ($c->busy) { push @{ $c->{queue} }, $next }
+	elsif ($self->{ensure}) { eval { $self->{ensure}->($self->{discid}, $next); 1 } or warn "Cache: $@" }
+	return;
+}
+
+sub _poll {
+	my ($self) = @_;
+	my $c = $self->{cache};
 	my ($discid, $n) = @$self{qw(discid n)};
 	if (defined(my $p = $c->path($discid, $n))) { return ('ready', $p) }
 	# Kes ne izvlaci ovaj disk (pesma dodata mimo Play-a): pokreni ga jednom; zauzet drajv
@@ -449,15 +661,16 @@ sub poll {
 	return ('fail', 'disk nije u kesu') unless defined $c->discid && defined $discid && $c->discid eq $discid;
 	return ('fail', 'izvlacenje pesme nije uspelo') if $c->{failed}{$n};
 	return ('fail', 'kes ne izvlaci pesme') unless $c->busy;
+	$c->demand($n, $self->{key});
 	my $now  = $self->{now}->();
 	my $size = $c->part_size($n);
+	return ('early') if defined $self->{early} && defined $size && $size >= $self->{early};
 	if (defined $size && $size > $self->{size}) {
 		$self->{size}     = $size;
 		$self->{deadline} = $now + $self->{wait_max};
 		$self->{deadline} = $self->{hard} if $self->{deadline} > $self->{hard};
 	}
 	return ('fail', 'isteklo cekanje') if $now >= $self->{deadline};
-	$c->prioritize($n);
 	return ('wait');
 }
 

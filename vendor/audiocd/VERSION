@@ -1,4 +1,4 @@
-commit=b019fe6
-date=2026-11-23
-subject=Premestanje u biblioteku: cp -R umesto cp -a (exFAT/NTFS), not_writable za folder samo za citanje
-plugin_version=1.3.1
+commit=5b4d405
+date=2026-11-24
+subject=Uputstva za 1.5.0
+plugin_version=1.5.0

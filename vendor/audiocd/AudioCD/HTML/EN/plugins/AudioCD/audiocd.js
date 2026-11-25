@@ -249,7 +249,9 @@
     if (mode !== 'play' && mode !== 'pause') return null;
     var cur = ((r.playlist_loop || [])[0]) || {};
     var m = /^audiocd:\/\/([^\/?#]+)\/(\d+)$/.exec(String(cur.url || ''));
-    return m ? { pid: pid, mode: mode, discid: m[1], n: Number(m[2]) } : null;
+    return m ? { pid: pid, mode: mode, discid: m[1], n: Number(m[2]),
+      idx: Number(r.playlist_cur_index) || 0, count: Number(r.playlist_tracks) || 0,
+      time: Number(r.time) || 0, duration: Number(r.duration) || 0, waiting: !!Number(r.waitingToPlay), at: Date.now() } : null;
   }
 
   // Stanje izabranog plejera; greska ili bez plejera -> nema kontrola (stranica radi i bez toga).
@@ -391,15 +393,22 @@
     return discTracks(snap).filter(function (tr) { return Number(tr.n) === pb.n; })[0] || { n: pb.n };
   }
 
-  // Pause/Nastavi i Stop samo dok izabrani plejer svira ili pauzira CD.
+  // Dugme sa ikonom: tekst je samo u title i aria-label.
+  function iconText(id, key) {
+    $(id).title = t(key);
+    $(id).setAttribute('aria-label', t(key));
+  }
+
+  // Jedno dugme Play/Pauza/Nastavi; ostala su ukljucena dok izabrani plejer svira ili pauzira CD.
   function renderPlayback() {
     var pb = state.playback;
     var tr = playingTrack();
     var view = pb ? { mode: pb.mode, n: pb.n, title: tr && tr.title } : null;
-    $('btn-pause').hidden = $('btn-stop').hidden = !pb;
     $('now-playing').hidden = !pb;
-    if (!changed('playback', view) || !pb) return setButtons();
-    $('btn-pause').textContent = t(pb.mode === 'pause' ? 'UI_RESUME' : 'UI_PAUSE');
+    if (!changed('playback', view)) return setButtons();
+    iconText('btn-play', !pb ? 'UI_PLAY' : pb.mode === 'pause' ? 'UI_RESUME' : 'UI_PAUSE');
+    $('btn-play').classList.toggle('playing', !!pb && pb.mode === 'play');
+    if (!pb) return setButtons();
     $('now-playing').textContent = t(pb.mode === 'pause' ? 'UI_NOW_PAUSED' : 'UI_NOW_PLAYING',
       [pb.n + (tr && tr.title ? '. ' + tr.title : '')]);
     setButtons();
@@ -409,8 +418,11 @@
     var snap = state.snap;
     var ready = !!(snap && snap.status === 'ready' && snap.metadata);
     var busy = state.pending;
-    $('btn-play').disabled = busy || !ready || !$('player').value;
-    $('btn-pause').disabled = $('btn-stop').disabled = busy || !state.playback;
+    $('btn-play').disabled = busy || !(state.playback || (ready && $('player').value));
+    var pb = state.playback;
+    $('btn-stop').disabled = busy || !pb;
+    $('btn-prev').disabled = busy || !pb || pb.idx <= 0;
+    $('btn-next').disabled = busy || !pb || pb.idx >= pb.count - 1;
     var missing = !!(snap && (snap.missing_tools || []).length);
     $('btn-rip').disabled = busy || !ready || missing;
     $('btn-edit').disabled = busy || !ready;
@@ -422,6 +434,81 @@
     $('btn-retry').disabled = busy;
     var plays = document.querySelectorAll('#tracks .play');
     for (var i = 0; i < plays.length; i++) plays[i].disabled = busy || !ready || !$('player').value;
+  }
+
+  // ---------- displej ----------
+
+  // Segmenti cifre: gore, desno gore, desno dole, dole, levo dole, levo gore, sredina.
+  var SEGS = { '0': '1111110', '1': '0110000', '2': '1101101', '3': '1111001', '4': '0110011', '5': '1011011',
+    '6': '1011111', '7': '1110000', '8': '1111111', '9': '1111011', '-': '0000001', ' ': '0000000' };
+
+  function setDigits(id, text) {
+    if (!changed('lcd:' + id, text)) return;
+    var box = $(id);
+    clear(box);
+    text.split('').forEach(function (c) {
+      var on = SEGS[c];
+      var d = el('span', on ? 'digit' : 'colon');
+      for (var i = 0; i < (on ? 7 : 2); i++) d.appendChild(el('i', on && on.charAt(i) === '1' ? 'on' : null));
+      box.appendChild(d);
+    });
+  }
+
+  function two(n) { return (n < 10 ? '0' : '') + n; }
+  function clock(sec) { sec = Math.max(0, Math.floor(sec)); return two(Math.floor(sec / 60)) + ':' + two(sec % 60); }
+
+  var DISP_KEY = 'audiocd.display';
+  var dispMode = Number(store(DISP_KEY)) || 0;    // 0 proteklo, 1 preostalo pesme, 2 preostalo diska
+  var endPoll = 0;
+
+  // Polozaj u pesmi: poslednji status plejera + proteklo vreme (izmedju dva upita tece lokalno).
+  function position(pb) {
+    var sec = pb.time + (pb.mode === 'play' && !pb.waiting ? (Date.now() - pb.at) / 1000 : 0);
+    return pb.duration ? Math.min(sec, pb.duration) : sec;
+  }
+
+  function renderDisplay() {
+    var snap = state.snap;
+    if (!snap) return;
+    var ready = snap.status === 'ready' && snap.metadata;
+    var pb = playingTrack() ? state.playback : null;
+    var tracks = ready ? discTracks(snap) : [];
+    var sum = function (from) { return tracks.reduce(function (a, tr) { return a + (Number(tr.n) > from ? Number(tr.length) || 0 : 0); }, 0); };
+    var track = '--', time = '--:--', label = '', text = '', total = '';
+    if (pb) {
+      var pos = position(pb);
+      var left = Math.max(0, (pb.duration || 0) - Math.floor(pos));
+      track = two(pb.n);
+      total = clock(sum(0) - sum(pb.n - 1) + Math.floor(pos)) + ' / ' + clock(sum(0));
+      time = dispMode === 0 ? clock(pos) : '-' + clock(dispMode === 1 ? left : left + sum(pb.n));
+      label = t(['UI_DISP_ELAPSED', 'UI_DISP_REMAIN', 'UI_DISP_TOTAL_REMAIN'][dispMode]);
+      // kraj pesme: odmah pitaj plejer sta svira, ne cekaj redovan upit
+      if (pb.mode === 'play' && pb.duration && pos >= pb.duration && Date.now() - endPoll > 1500) {
+        endPoll = Date.now();
+        loadPlayback().then(render);
+      }
+    } else if (ready) {
+      track = two(tracks.length);
+      time = clock(sum(0));
+      label = t('UI_DISP_TOTAL');
+    } else {
+      text = snap.status === 'reading' ? t('UI_READING') : snap.status === 'empty' ? t('UI_NO_DISC') : '';
+    }
+    setDigits('lcd-track', track);
+    setDigits('lcd-time', time);
+    if (changed('lcd:total', total)) $('lcd-total').textContent = total;
+    var view = { m: pb ? pb.mode : '', w: !!(pb && pb.waiting), l: label, x: text, n: pb ? pb.n : 0, c: tracks.map(function (tr) { return Number(tr.n); }), r: !!pb || !!ready };
+    if (!changed('display', view)) return;
+    $('lcd-track-label').textContent = t(pb ? 'UI_DISP_TRACK' : 'UI_TRACKS');
+    $('lcd-time-label').textContent = label;
+    $('lcd-mode').setAttribute('data-mode', view.m);
+    $('lcd-text').textContent = text;
+    $('display').classList.toggle('paused', view.m === 'pause');
+    $('display').classList.toggle('waiting', view.w);
+    $('display').disabled = !pb;
+    var cal = $('lcd-cal');
+    clear(cal);
+    view.c.forEach(function (n) { cal.appendChild(el('span', n === view.n ? 'now' : n < view.n ? 'past' : null, String(n))); });
   }
 
   function renderTracks() {
@@ -466,7 +553,7 @@
     var cache = snap.cache || {};
     var rip = snap.rip || {};
     var cur = rip.current, queue = rip.queue || [];
-    var caching = snap.drive_busy === 'cache' || cache.current != null;
+    var caching = !Number(cache.direct) && (snap.drive_busy === 'cache' || cache.current != null);
 
     $('progress').hidden = !(caching || cur || queue.length);
 
@@ -474,7 +561,7 @@
     if (caching) {
       $('cache-title').textContent = t('UI_CACHE_PROGRESS');
       $('cache-bar').value = Number(cache.percent) || 0;
-      $('cache-text').textContent = t('UI_CACHE_TRACKS', [(cache.done || []).length, discTracks(snap).length]);
+      $('cache-text').textContent = t('UI_CACHE_TRACKS', [(cache.done || []).length, discTracks(snap).length]) + ' | ' + (Number(cache.percent) || 0) + '%';
     }
 
     $('rip-box').hidden = !cur;
@@ -591,6 +678,7 @@
     renderBanners();
     renderDisc();
     renderPlayback();
+    renderDisplay();
     renderTracks();
     renderProgress();
     renderHistory();
@@ -646,9 +734,19 @@
     run(function () { return rpc(pb.pid, params); });
   }
 
-  function togglePause() {
-    var pb = state.playback;
-    if (pb) transport(['pause', pb.mode === 'pause' ? 0 : 1]);
+  // Play/Pauza: prvo svez status plejera (pauza sa drugog kontrolera), da Play ne krene disk iz pocetka
+  // dok je pauziran, a zastarelo dugme ne uradi suprotno od onoga sto na njemu pise.
+  function playPause() {
+    var shown = state.playback ? state.playback.mode : 'stop';
+    var pid = $('player').value;
+    loadPlayback().then(function () {
+      if ($('player').value !== pid) return;
+      var now = state.playback ? state.playback.mode : 'stop';
+      if (now === 'pause' && shown !== 'play') transport(['pause', 0]);
+      else if (now === 'play' && shown === 'play') transport(['pause', 1]);
+      else if (now === 'stop' && shown === 'stop') play(1);
+      else renderPlayback();
+    });
   }
 
   // Izbor odredista (glavni folder -> izvodjac -> ime foldera albuma), pa premestanje.
@@ -776,13 +874,17 @@
   function setStaticText() {
     var map = {
       'h-title': 'TITLE', 'settings-link': 'UI_SETTINGS', 'release-label': 'UI_RELEASE', 'player-label': 'UI_PLAYER',
-      'btn-play': 'UI_PLAY', 'btn-pause': 'UI_PAUSE', 'btn-stop': 'UI_STOP', 'rip-stop-label': 'UI_RIP_STOP_PLAYBACK', 'btn-rip': 'UI_RIP', 'btn-edit': 'UI_EDIT', 'btn-eject': 'UI_EJECT', 'btn-load': 'UI_LOAD_CD', 'btn-retry': 'UI_RETRY',
+      'rip-stop-label': 'UI_RIP_STOP_PLAYBACK', 'btn-rip': 'UI_RIP', 'btn-edit': 'UI_EDIT', 'btn-eject': 'UI_EJECT', 'btn-load': 'UI_LOAD_CD', 'btn-retry': 'UI_RETRY',
       'rip-dlg-title': 'UI_RIP_DIALOG_TITLE', 'rip-dir-label': 'UI_RIP_FOLDER', 'rip-profile-label': 'UI_PROFILE',
       'rip-eject-label': 'UI_EJECT_AFTER', 'rip-dlg-cancel': 'UI_CANCEL', 'rip-dlg-go': 'UI_START_RIP',
       'edit-title': 'UI_EDIT_TITLE', 'ed-artist-label': 'UI_ARTIST', 'ed-album-label': 'UI_ALBUM', 'ed-year-label': 'UI_YEAR',
       'edit-cancel': 'UI_CANCEL', 'edit-save': 'UI_SAVE', 'hist-clear': 'UI_HISTORY_CLEAR'
     };
     Object.keys(map).forEach(function (id) { $(id).textContent = t(map[id]); });
+    iconText('btn-prev', 'UI_PREV');
+    iconText('btn-play', 'UI_PLAY');
+    iconText('btn-stop', 'UI_STOP');
+    iconText('btn-next', 'UI_NEXT');
     var opts = $('rip-profile').options;
     for (var i = 0; i < opts.length; i++) opts[i].textContent = t('UI_PROFILE_' + opts[i].value.toUpperCase());
     $('disc-heading').textContent = '';
@@ -816,8 +918,17 @@
     $('release').addEventListener('change', function () {
       run(function () { return cmd('select_release', 'index:' + $('release').value); });
     });
-    $('btn-play').addEventListener('click', function () { play(1); });
-    $('btn-pause').addEventListener('click', togglePause);
+    $('display').title = t('UI_DISP_TOGGLE');
+    $('display').setAttribute('aria-label', t('UI_DISP_TOGGLE'));
+    $('display').addEventListener('click', function () {
+      dispMode = (dispMode + 1) % 3;
+      store(DISP_KEY, String(dispMode));
+      renderDisplay();
+    });
+    setInterval(function () { if (!document.hidden) renderDisplay(); }, 250);
+    $('btn-play').addEventListener('click', playPause);
+    $('btn-prev').addEventListener('click', function () { transport(['playlist', 'index', '-1']); });
+    $('btn-next').addEventListener('click', function () { transport(['playlist', 'index', '+1']); });
     $('btn-stop').addEventListener('click', function () { transport(['stop']); });
     $('btn-rip').addEventListener('click', openRip);
     $('btn-edit').addEventListener('click', openEdit);
