@@ -54,7 +54,7 @@ detect() {
     [ "$p" = 1 ] || { sfx=$p; svc=audioos-squeezelite$p.service; }
     local env=$AUDIOOS_RUN/dac$sfx.env new=$AUDIOOS_RUN/squeezelite$sfx.args.tmp cur=$AUDIOOS_RUN/squeezelite$sfx.args
     local args=() id name stream pb formats rates_raw rates min max native f dop_max r
-    local dsd_mode dsd_arg dsd_max fmt ctrl sq_rates
+    local dsd_mode dsd_arg dsd_max fmt ctrl sq_rates sq_max
 
     if [ -z "$card" ]; then
         echo "DAC_PRESENT=no" > "$env"
@@ -130,6 +130,14 @@ detect() {
               -o "hw:CARD=$id,DEV=0" -a "$SQ_ALSA" -b "$(buffer_for)" -p "$SQ_RT_PRIO"
               -r "$sq_rates")
         [ -n "$dsd_arg" ] && args+=(-D "$dsd_arg")
+        # DSD isključen i frekvencije ispod 352,8 kHz: squeezelite ne sme da prima DSD, jer ga
+        # sam pretvara u PCM na 352,8 kHz i više, bez obzira na -r. Bez DSD kodeka LMS šalje
+        # PCM u granicama -r (DSDPlayer).
+        sq_max=$(echo "$sq_rates" | grep -oE '[0-9]+' | sort -n | tail -1)
+        case " $SQ_EXTRA " in
+            *" -e "*) ;;
+            *) [ -z "$dsd_arg" ] && [ "${sq_max:-352800}" -lt 352800 ] && args+=(-e dsd) ;;
+        esac
         [ "$UPSAMPLE" != off ] && args+=(-R "$UPSAMPLE")
         # shellcheck disable=SC2206
         [ -n "$SQ_EXTRA" ] && args+=($SQ_EXTRA)
