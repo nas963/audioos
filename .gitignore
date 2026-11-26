@@ -2,3 +2,4 @@
 *.img
 *.iso
 *.wav
+__pycache__/

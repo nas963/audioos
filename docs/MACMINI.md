@@ -22,7 +22,8 @@ za x86_64. Stariji modeli (2010 i ranije, Core 2 Duo) nisu probani.
 | Izolovano jezgro | Celo fizičko jezgro samo za reprodukciju. Na i5 sa 2 jezgra / 4 niti: CPU 1 + 3 za zvuk, 0 + 2 za ostatak sistema. |
 | Paljenje posle nestanka struje | Uključeno (2011–2014). Vidi [ispod](#paljenje-posle-nestanka-struje). |
 | Ventilator | Upravlja SMC Mac-a sam, kao i pod macOS-om. Nije potreban dodatni program. |
-| Isključeno | Wi-Fi, Bluetooth, čitač SD kartica, FireWire, IR prijemnik, Intel ME interfejs, AMD grafika (Mid 2011 sa Radeon HD 6630M) |
+| Daljinski | Apple Remote preko ugrađenog IR prijemnika (2011–2014), podrazumevano isključen. Vidi [ispod](#daljinski-apple-remote). |
+| Isključeno | Wi-Fi, Bluetooth, čitač SD kartica, FireWire, Intel ME interfejs, AMD grafika (Mid 2011 sa Radeon HD 6630M) |
 | Samba | Deljenja `Muzika` (`/music`) i `CD-Rips` (`/data/CD-Rips`), bez lozinke |
 | LMS | Biblioteka je `/music` |
 
@@ -77,6 +78,43 @@ struje** (`MACMINI_AUTOPOWER=yes|no`). Ta stavka postoji samo na profilu `macmin
 Proba: posle boota izvuci kabl za struju, sačekaj 10 sekundi i vrati ga. Mac mini treba sam
 da se upali. Ako se ne upali, javi model (`cat /sys/class/dmi/id/product_name`) i izlaz
 `journalctl -u audioos-macmini-autopower`.
+
+## Daljinski (Apple Remote)
+
+Mac mini 2011–2014 ima ugrađen IR prijemnik (Mac mini 2018 ga nema). Njime lokalnim plejerom
+upravlja:
+
+- **Apple Remote, beli** (A1156) ili **aluminijumski** (A1294);
+- **telefon sa IR odašiljačem** (npr. Xiaomi, aplikacija Mi Remote ili slična): u aplikaciji
+  izaberi uređaj **Apple TV** (stari, sa IR daljinskim) ili **Apple Remote**. Ti profili šalju
+  iste IR kodove kao Apple Remote.
+
+Siri Remote i noviji Apple TV daljinski rade preko Bluetooth-a i ne mogu se koristiti.
+
+Uključuje se u `setup` → Sistem i održavanje → **Apple Remote (IR)** (`MACMINI_IR`):
+
+| Vrednost | |
+|---|---|
+| `off` | Prijemnik je isključen (USB uređaj se odjavljuje: nema drajvera ni prekida). Podrazumevano. |
+| `auto` | Plejer koji svira, inače plejer 1 |
+| `1` / `2` | Uvek plejer 1 ili plejer 2 (drugi DAC) |
+
+| Taster | Radnja |
+|---|---|
+| Play/Pause (i srednji taster) | Pusti / pauziraj |
+| ▶▶ / ◀◀ | Sledeća / prethodna pesma |
+| Menu | Stop |
+| + / − | Jačina, samo ako jačina plejera nije fiksna 100%. Plejer 1 je uvek bit-perfect (fiksno 100%), pa na njemu ovi tasteri ne rade ništa; plejer 2 sa `PLAYER2_VOLUME=keep` ih prima. |
+
+Linux ne zna za uparivanje daljinskog iz macOS-a: Mac mini prima svaki Apple Remote (i telefon)
+u sobi. Ako u istoj sobi postoji i stari Apple TV ili drugi Mac, i on će reagovati na isti
+daljinski.
+
+Tastere čita servis `audioos-macmini-ir` (drajver `hid-appleir` u kernelu). Šta je primljeno
+i poslato LMS-u vidi se sa `journalctl -u audioos-macmini-ir -f`. Taster koji Audio$OS ne koristi
+upisuje se kao „taster sa kodom N se ne koristi". Ako telefon ništa ne upisuje, probaj drugi
+Apple profil u aplikaciji i drži telefon usmeren ka prednjoj strani Mac mini-ja (prijemnik je
+pored lampice).
 
 ## Mac mini 2018 (T2)
 

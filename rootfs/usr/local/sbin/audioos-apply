@@ -227,8 +227,9 @@ fi
 music_live
 # SR11 bridge (SR11_BRIDGE): LMS se restartuje samo ako se nešto menja.
 /usr/local/sbin/audioos-sr11-bridge apply 2>/dev/null | grep -v "nothing to change\|nema izmena" || true
-# Mac mini (profil macmini): paljenje posle nestanka struje (MACMINI_AUTOPOWER).
-for u in audioos-macmini-autopower audioos-macmini-usbroute; do
+# Mac mini (profil macmini): paljenje posle nestanka struje (MACMINI_AUTOPOWER), USB portovi
+# (MACMINI_USB2_PORTS), Apple Remote (MACMINI_IR).
+for u in audioos-macmini-autopower audioos-macmini-usbroute audioos-macmini-ir; do
     [ -f "/etc/systemd/system/$u.service" ] && { systemctl restart "$u.service" 2>/dev/null || true; }
 done
 echo "$(M "Settings applied." "Podešavanja primenjena.")"
