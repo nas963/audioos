@@ -111,7 +111,7 @@ u sobi. Ako u istoj sobi postoji i stari Apple TV ili drugi Mac, i on će reagov
 daljinski.
 
 Tastere čita servis `audioos-macmini-ir` (drajver `hid-appleir` u kernelu). Šta je primljeno
-i poslato LMS-u vidi se sa `journalctl -u audioos-macmini-ir -f`. Taster koji Audio$OS ne koristi
+i poslato LMS-u vidi se sa `sudo journalctl -u audioos-macmini-ir -f`. Taster koji Audio$OS ne koristi
 upisuje se kao „taster sa kodom N se ne koristi". Ako telefon ništa ne upisuje, probaj drugi
 Apple profil u aplikaciji i drži telefon usmeren ka prednjoj strani Mac mini-ja (prijemnik je
 pored lampice).
