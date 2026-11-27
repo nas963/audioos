@@ -112,8 +112,9 @@ rpc "" '["audioin","status"]' | head -c 300 | sed 's/^/        /'; echo
 echo "LMS plugini i SR11 bridge:"
 check "plugini iz LMS_PLUGINS instalirani" r '! /usr/local/sbin/audioos-lms-plugins --list | grep -qE "not installed|nije instaliran"'
 check "Unified Music iz repozitorijuma"    r 'test -f /var/lib/squeezeboxserver/cache/InstalledPlugins/Plugins/UnifiedMusic/install.xml'
-check "repozitorijumi i auto ažuriranje"   r 'for r in cast-nowplaying cd-plugin audioin-plugin unified-music waveform; do sudo grep -q "nas963.github.io/lyrion-$r/repo.xml" /var/lib/squeezeboxserver/prefs/plugin/extensions.prefs || exit 1; done; sudo grep -qE "^auto: .?1" /var/lib/squeezeboxserver/prefs/plugin/extensions.prefs'
+check "repozitorijumi i auto ažuriranje"   r 'for r in cast-nowplaying cd-plugin audioin-plugin unified-music waveform material-routing; do sudo grep -q "nas963.github.io/lyrion-$r/repo.xml" /var/lib/squeezeboxserver/prefs/plugin/extensions.prefs || exit 1; done; sudo grep -qE "^auto: .?1" /var/lib/squeezeboxserver/prefs/plugin/extensions.prefs'
 check "Waveform učitan (waveform status)"  bash -c "curl -s -m 10 -d '{\"id\":1,\"method\":\"slim.request\",\"params\":[\"\",[\"waveform\",\"status\"]]}' http://127.0.0.1:9000/jsonrpc.js | jq -e .result.total"
+check "Material Routing blok u custom.js"   r 'sudo grep -q "^// MaterialRouting start" /var/lib/squeezeboxserver/prefs/material-skin/custom.js'
 check "Material je podrazumevani skin"     bash -c 'curl -s -m 10 http://127.0.0.1:9000/ | grep -q "material/"'
 check "Material: tehnički podaci podrazumevano" r 'sudo grep -q techInfo..true /var/lib/squeezeboxserver/prefs/plugin/material-skin.prefs'
 check "YouTube plugin učitan"              curl -sf -m 10 -o /dev/null http://127.0.0.1:9000/plugins/YouTube/settings/basic.html

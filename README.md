@@ -101,7 +101,7 @@ serversko „Save as default" sa `techInfo` i `browseTechInfo`.
 | Plugin | Odakle |
 |---|---|
 | Material Skin, Music & Artist Information, Qobuz, TIDAL, YouTube, UPnP/DLNA Bridge, Chromecast Bridge (CastBridge), Radio Paradise, DSDPlayer | zvanični LMS repozitorijum (`LMS_PLUGINS` u defaults.conf) |
-| Cast Now Playing, AudioCD, AudioIn, Unified Music, Waveform | repozitorijumi plugina (`LMS_EXTRA_REPOS`, nas963/lyrion-*) |
+| Cast Now Playing, AudioCD, AudioIn, Unified Music, Waveform, Material Routing | repozitorijumi plugina (`LMS_EXTRA_REPOS`, nas963/lyrion-*) |
 
 Plugini iz repozitorijuma se pri pravljenju ISO-a preuzimaju i proveravaju (SHA1) i
 instaliraju kao iz LMS plugin managera, pa ih LMS posle sam ažurira (Settings > Plugins).
@@ -120,6 +120,10 @@ preuzme sam i instalira je pri sledećem restartu (npr. noćnom).
 
 Waveform računa talasni oblik pesama iz biblioteke u pozadini (kao Roon); Cast Now Playing i
 Material ga prikazuju umesto trake napretka.
+
+Material Routing: adresa u adres baru prati otvorenu stranicu podešavanja u Material-u (Server
+settings, stranice pluginova), pa refresh ponovo otvara istu stranicu, a Back vraća na prethodnu
+umesto da zatvori dijalog.
 
 Sistem instaliran iz starijeg ISO-a ima AudioCD, AudioIn i Unified Music kao ručne kopije u
 `/var/lib/squeezeboxserver/Plugins`, koje LMS ne ažurira. Prelazak na verzije iz repozitorijuma

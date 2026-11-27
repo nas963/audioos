@@ -124,7 +124,8 @@ usermod -aG audio squeezeboxserver
 
 say "LMS plugini iz repozitorijuma (LMS_PLUGINS)"
 # Material Skin, Music & Artist Information, Qobuz, TIDAL, UPnP/DLNA i Chromecast bridge,
-# Radio Paradise, i iz LMS_EXTRA_REPOS Cast Now Playing, AudioCD, AudioIn, Unified Music i Waveform:
+# Radio Paradise, i iz LMS_EXTRA_REPOS Cast Now Playing, AudioCD, AudioIn, Unified Music, Waveform
+# i Material Routing:
 # kao iz LMS plugin managera (cache/InstalledPlugins + extensions.prefs, i dodatni repozitorijumi),
 # pa ih LMS posle sam ažurira. Prijave (Qobuz, TIDAL) se unose posle instalacije.
 /usr/local/sbin/audioos-lms-plugins
