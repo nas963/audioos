@@ -1,4 +1,4 @@
-commit=044b09d
+commit=4201076
 date=2026-11-27
-subject=Release 0.1.0: VU meters for local squeezelite players (Material and TV), stream waveforms
-plugin_version=0.1.0
+subject=Release 0.1.2: steady meter delay (frame times), version-based script loading
+plugin_version=0.1.2

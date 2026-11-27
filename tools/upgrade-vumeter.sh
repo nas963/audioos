@@ -2,7 +2,7 @@
 # Audio$OS - dodaje VU metar na vec instaliran sistem (bez novog ISO-a):
 #   VU_METER podesavanje i -v za squeezelite (audioos-dac-detect, audioos-apply, setup, defaults.conf),
 #   servis vumeterd (vendor/vumeter) i plugin VU Meter iz repozitorijuma; Waveform i Cast Now Playing se
-#   osvezavaju na poslednju verziju iz svojih repozitorijuma.
+#   osvezavaju na poslednju verziju iz svojih repozitorijuma. Moze da se pokrene ponovo posle novog izdanja.
 #
 #   scp -r <AudioOS repo> na server, pa:  sudo bash tools/upgrade-vumeter.sh
 #
@@ -51,9 +51,9 @@ echo "== sistem koji radi"
 /bin/bash "$ST/install.sh"
 systemctl daemon-reload
 
-echo "== plugini: VU Meter (nov), Waveform i Cast Now Playing (poslednja verzija)"
+echo "== plugini: VU Meter, Waveform i Cast Now Playing (poslednja verzija)"
 P=/var/lib/squeezeboxserver/cache/InstalledPlugins/Plugins
-rm -rf "$P/Waveform" "$P/CastNowPlaying"
+rm -rf "$P/VUMeter" "$P/Waveform" "$P/CastNowPlaying"
 /usr/local/sbin/audioos-lms-plugins VUMeter Waveform CastNowPlaying
 
 echo "== primena (plejeri dobijaju -v, servis vumeterd)"
