@@ -1,4 +1,4 @@
-commit=0ccdecb
+commit=044b09d
 date=2026-11-27
-subject=VU Meter 0.1.0: servis vumeterd (nivoi iz squeezelite -v, bez zakljucavanja; talasi strimova za Waveform), plugin sa podesavanjima, Material: kazaljke ili trake
-plugin_version=0.0.0
+subject=Release 0.1.0: VU meters for local squeezelite players (Material and TV), stream waveforms
+plugin_version=0.1.0
