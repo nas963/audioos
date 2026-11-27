@@ -90,7 +90,7 @@ for _ in $(seq 1 90); do curl -s -m 3 -o /dev/null http://127.0.0.1:9000/ && bre
 check "LMS web odgovara"                  curl -sf -m 5 -o /dev/null http://127.0.0.1:9000/
 
 echo "CD plugin (AudioCD):"
-check "plugin instaliran (/data)"         r 'test -f /var/lib/squeezeboxserver/Plugins/AudioCD/install.xml && test "$(stat -c %U /var/lib/squeezeboxserver/Plugins/AudioCD)" = squeezeboxserver'
+check "plugin iz repozitorijuma (/data)"  r 'test -f /var/lib/squeezeboxserver/cache/InstalledPlugins/Plugins/AudioCD/install.xml && test "$(stat -c %U /var/lib/squeezeboxserver/cache/InstalledPlugins/Plugins/AudioCD)" = squeezeboxserver && ! test -e /var/lib/squeezeboxserver/Plugins/AudioCD'
 check "alati: cyanrip cd-paranoia cd-info eject flac curl" r 'for t in cyanrip cd-paranoia cd-info eject flac curl; do command -v $t || exit 1; done'
 check "squeezeboxserver u grupi cdrom"    r 'id -nG squeezeboxserver | grep -qw cdrom'
 check "udev pravilo, servis, notify"      r 'test -f /etc/udev/rules.d/99-audiocd.rules && test -x /usr/local/lib/audioos/audiocd-notify && systemctl cat audiocd-notify@sr0.service'
@@ -101,7 +101,7 @@ check "plugin učitan (audiocd status)"    bash -c "curl -s -m 10 -d '{\"id\":1,
 rpc "" '["audiocd","status"]' | head -c 300 | sed 's/^/        /'; echo
 
 echo "Analogni ulaz (AudioIn):"
-check "plugin instaliran, audioin-tap izvršan" r 'test -f /var/lib/squeezeboxserver/Plugins/AudioIn/install.xml && test -x /var/lib/squeezeboxserver/Plugins/AudioIn/Bin/audioin-tap'
+check "plugin iz repozitorijuma, audioin-tap izvršan" r 'test -f /var/lib/squeezeboxserver/cache/InstalledPlugins/Plugins/AudioIn/install.xml && test -x /var/lib/squeezeboxserver/cache/InstalledPlugins/Plugins/AudioIn/Bin/audioin-tap'
 check "alati: arecord flac metaflac"       r 'for t in arecord flac metaflac; do command -v $t || exit 1; done'
 check "squeezeboxserver u grupi audio"     r 'id -nG squeezeboxserver | grep -qw audio'
 check "/run/audioin (tmpfiles)"            r 'test "$(stat -c %U /run/audioin)" = squeezeboxserver'
@@ -111,7 +111,9 @@ rpc "" '["audioin","status"]' | head -c 300 | sed 's/^/        /'; echo
 
 echo "LMS plugini i SR11 bridge:"
 check "plugini iz LMS_PLUGINS instalirani" r '! /usr/local/sbin/audioos-lms-plugins --list | grep -qE "not installed|nije instaliran"'
-check "Unified Music u Plugins"            r 'test -f /var/lib/squeezeboxserver/Plugins/UnifiedMusic/install.xml'
+check "Unified Music iz repozitorijuma"    r 'test -f /var/lib/squeezeboxserver/cache/InstalledPlugins/Plugins/UnifiedMusic/install.xml'
+check "repozitorijumi i auto ažuriranje"   r 'for r in cast-nowplaying cd-plugin audioin-plugin unified-music waveform; do sudo grep -q "nas963.github.io/lyrion-$r/repo.xml" /var/lib/squeezeboxserver/prefs/plugin/extensions.prefs || exit 1; done; sudo grep -qE "^auto: .?1" /var/lib/squeezeboxserver/prefs/plugin/extensions.prefs'
+check "Waveform učitan (waveform status)"  bash -c "curl -s -m 10 -d '{\"id\":1,\"method\":\"slim.request\",\"params\":[\"\",[\"waveform\",\"status\"]]}' http://127.0.0.1:9000/jsonrpc.js | jq -e .result.total"
 check "Material je podrazumevani skin"     bash -c 'curl -s -m 10 http://127.0.0.1:9000/ | grep -q "material/"'
 check "Material: tehnički podaci podrazumevano" r 'sudo grep -q techInfo..true /var/lib/squeezeboxserver/prefs/plugin/material-skin.prefs'
 check "YouTube plugin učitan"              curl -sf -m 10 -o /dev/null http://127.0.0.1:9000/plugins/YouTube/settings/basic.html

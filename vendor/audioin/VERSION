@@ -1,4 +1,4 @@
-commit=709fac1
-date=2026-11-23
-subject=Premestanje u biblioteku: cp -R umesto cp -a (exFAT/NTFS/SMB), not_writable za folder samo za citanje
+commit=5e4b738
+date=2026-11-27
+subject=Release 0.1.0
 plugin_version=0.1.0

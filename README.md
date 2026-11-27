@@ -32,8 +32,8 @@ profiles/<ime>/             sve specifično za jednu mašinu (disk, mreža, LMS 
   vmware/                   VMware virtuelna mašina: DHCP, muzika sa mreže (SMB) ili virtuelnog
                             diska - vidi docs/VMWARE.md
   vm-test/                  isto kao n100-ns, ali test disk i DHCP (za QEMU)
-vendor/audiocd/             CD plugin za Lyrion (kopija, tools/vendor-audiocd.sh)
-vendor/unifiedmusic/        Unified Music plugin (kopija, tools/vendor-unifiedmusic.sh)
+vendor/audiocd/             sistemski deo CD plugina: udev, notify, tmpfiles (tools/vendor-audiocd.sh)
+vendor/audioin/             sistemski deo AudioIn plugina: tmpfiles (tools/vendor-audioin.sh)
 vendor/sr11bridge/          izmenjeni UPnP bridge za FiiO SR11 (kopija, tools/vendor-sr11bridge.sh)
 scripts/provision.sh        Debian 13 -> Audio$OS: paketi, LMS, plugini, servisi (treba internet)
 scripts/configure.sh        primena profila, bez interneta (koristi i instaler)
@@ -46,8 +46,10 @@ test/                       test image, VM, automatski testovi
 ISO sadrži plugin AudioCD za Lyrion (Play sa diska iz RAM keša, rip u FLAC sa
 cyanrip-om i AccurateRip-om, metapodaci iz MusicBrainz/GnuDB/CD-Text). Rip-ovi idu u
 `CD_RIPS_DIR` (`/data/CD-Rips`, Samba deljenje `CD-Rips`). Plugin se razvija u posebnom
-repozitorijumu; kopija za ISO je u `vendor/audiocd` (verzija u `vendor/audiocd/VERSION`).
-Osvežavanje na poslednje izdanje plugina (tag vX.Y.Z, verzija se upisuje u plugin), pa novi ISO:
+repozitorijumu (nas963/lyrion-cd-plugin) i instalira iz svog LMS repozitorijuma kao ostali LMS
+plugini (vidi „Ostali LMS plugini“), pa nove verzije stižu bez novog ISO-a. U `vendor/audiocd` je
+samo sistemski deo (udev pravilo, audiocd-notify servis, tmpfiles). Njegovo osvežavanje na poslednje
+izdanje (tag vX.Y.Z), pa novi ISO:
 
 ```bash
 bash tools/vendor-audiocd.sh /c/AI/Roon/CD-plugin
@@ -62,7 +64,9 @@ pretpojačala, kasetofon, tjuner) na bilo kom plejeru, uz pauzu u RAM baferu. Sn
 podela na pesme, MusicBrainz, izvoz u FLAC i premeštanje u biblioteku. Snimci idu u
 `AUDIOIN_RIPS_DIR` (`/data/AudioIn-Rips`, Samba deljenje `AudioIn-Rips`). Kartica, ulazi i
 rezolucija se biraju u podešavanjima plugina. Uputstvo za integraciju je `INTEGRATION.md` u
-repozitorijumu plugina (nas963/lyrion-audioin-plugin). Osvežavanje (poslednji tag ili HEAD), pa novi ISO:
+repozitorijumu plugina (nas963/lyrion-audioin-plugin). Plugin se instalira iz svog LMS
+repozitorijuma kao ostali LMS plugini; u `vendor/audioin` je samo sistemski deo (tmpfiles).
+Njegovo osvežavanje (poslednji tag ili HEAD), pa novi ISO:
 
 ```bash
 bash tools/vendor-audioin.sh /c/AI/Roon/AudioIn-plugin
@@ -97,8 +101,7 @@ serversko „Save as default" sa `techInfo` i `browseTechInfo`.
 | Plugin | Odakle |
 |---|---|
 | Material Skin, Music & Artist Information, Qobuz, TIDAL, YouTube, UPnP/DLNA Bridge, Chromecast Bridge (CastBridge), Radio Paradise, DSDPlayer | zvanični LMS repozitorijum (`LMS_PLUGINS` u defaults.conf) |
-| Cast Now Playing | repozitorijum plugina (`LMS_EXTRA_REPOS`), vidi gore |
-| Unified Music | `vendor/unifiedmusic` (nas963/lyrion-unified-music) |
+| Cast Now Playing, AudioCD, AudioIn, Unified Music, Waveform | repozitorijumi plugina (`LMS_EXTRA_REPOS`, nas963/lyrion-*) |
 
 Plugini iz repozitorijuma se pri pravljenju ISO-a preuzimaju i proveravaju (SHA1) i
 instaliraju kao iz LMS plugin managera, pa ih LMS posle sam ažurira (Settings > Plugins).
@@ -112,12 +115,18 @@ instaliranom sistemu, plugini sa liste koji nedostaju:
 sudo audioos-lms-plugins
 ```
 
-Unified Music se ugrađuje u `/var/lib/squeezeboxserver/Plugins` (na `/data`; njegov
-`install.sh` koristi `/usr/share`, koji je na Audio$OS-u samo za čitanje). Osvežavanje na
-poslednje izdanje (tag) ili HEAD, pa novi ISO:
+Automatsko ažuriranje plugina je uključeno (`LMS_PLUGINS_AUTO_UPDATE=on`): LMS novu verziju
+preuzme sam i instalira je pri sledećem restartu (npr. noćnom).
+
+Waveform računa talasni oblik pesama iz biblioteke u pozadini (kao Roon); Cast Now Playing i
+Material ga prikazuju umesto trake napretka.
+
+Sistem instaliran iz starijeg ISO-a ima AudioCD, AudioIn i Unified Music kao ručne kopije u
+`/var/lib/squeezeboxserver/Plugins`, koje LMS ne ažurira. Prelazak na verzije iz repozitorijuma
+(ručne kopije se pri tome brišu):
 
 ```bash
-bash tools/vendor-unifiedmusic.sh /c/AI/Roon/UnifiedMusic-public
+sudo audioos-lms-plugins AudioCD AudioIn UnifiedMusic Waveform
 ```
 
 ## SR11 UPnP bridge

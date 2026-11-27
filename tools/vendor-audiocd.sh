@@ -1,8 +1,8 @@
 #!/bin/bash
-# Audio$OS - kopira CD plugin (AudioCD za Lyrion) u vendor/audiocd, odakle ga
-# provision.sh ugrađuje u ISO. Podrazumevano se uzima poslednje izdanje (tag vX.Y.Z)
-# plugin repozitorijuma; verzija iz taga se upisuje u install.xml i Plugin.pm
-# ($VERSION), kao u release paketu. Necommitovane izmene se ne prenose.
+# Audio$OS - kopira sistemski deo CD plugina (AudioCD za Lyrion: udev pravilo, audiocd-notify servis,
+# tmpfiles) u vendor/audiocd, odakle ga provision.sh ugrađuje u ISO. Sam plugin se ne kopira: ugrađuje
+# se iz njegovog LMS repozitorijuma (LMS_PLUGINS + LMS_EXTRA_REPOS), pa ga LMS posle sam ažurira.
+# Podrazumevano se uzima poslednje izdanje (tag vX.Y.Z); necommitovane izmene se ne prenose.
 #
 #   bash tools/vendor-audiocd.sh [putanja do CD-plugin repozitorijuma] [tag ili commit]
 #
@@ -15,19 +15,14 @@ REV=${2:-$(git -C "$SRC" describe --tags --abbrev=0 origin/main 2>/dev/null || g
 DST=$REPO/vendor/audiocd
 
 git -C "$SRC" rev-parse --verify "$REV^{commit}" >/dev/null || { echo "nema commita $REV u $SRC"; exit 1; }
-if [ -n "$(git -C "$SRC" status --porcelain -- src system)" ]; then
+if [ -n "$(git -C "$SRC" status --porcelain -- system)" ]; then
     echo "Napomena: $SRC ima necommitovane izmene - ne prenose se (uzima se $REV)."
 fi
 VER=$(git -C "$SRC" describe --tags --abbrev=0 "$REV")
 VER=${VER#v}
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
-git -C "$SRC" archive "$REV" src/AudioCD system LICENSE | tar -x -C "$tmp"
-sed -i "s:<version>[^<]*</version>:<version>$VER</version>:" "$tmp/src/AudioCD/install.xml"
-sed -i "s:^our \$VERSION = '[^']*';:our \$VERSION = '$VER';:" "$tmp/src/AudioCD/Plugin.pm"
-grep -q "<version>$VER</version>" "$tmp/src/AudioCD/install.xml" || { echo "install.xml: verzija nije upisana"; exit 1; }
-grep -q "^our \$VERSION = '$VER';" "$tmp/src/AudioCD/Plugin.pm" || { echo "Plugin.pm: verzija nije upisana"; exit 1; }
+git -C "$SRC" archive "$REV" system LICENSE | tar -x -C "$tmp"
 rm -rf "$DST"; mkdir -p "$DST"
-mv "$tmp/src/AudioCD" "$DST/AudioCD"
 mv "$tmp/system" "$DST/system"
 mv "$tmp/LICENSE" "$DST/LICENSE"
 {
@@ -36,5 +31,5 @@ mv "$tmp/LICENSE" "$DST/LICENSE"
     echo "subject=$(git -C "$SRC" log -1 --format=%s "$REV")"
     echo "plugin_version=$VER"
 } > "$DST/VERSION"
-echo "AudioCD -> $DST"
+echo "AudioCD (sistemski deo) -> $DST"
 cat "$DST/VERSION"

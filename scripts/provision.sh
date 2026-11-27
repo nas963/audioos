@@ -100,18 +100,11 @@ echo 'case ":$PATH:" in *:/usr/local/sbin:*) ;; *) PATH="$PATH:/usr/local/sbin:/
 say "Lyrion Music Server"
 /usr/local/sbin/audioos-update lms
 
-say "CD plugin (AudioCD)"
-# vendor/audiocd: tools/vendor-audiocd.sh. Plugin ide u /var/lib/squeezeboxserver/Plugins
-# (pri instalaciji prelazi na /data, kao i ostali LMS podaci).
+say "CD plugin (AudioCD): sistemski deo"
+# vendor/audiocd: tools/vendor-audiocd.sh (udev pravilo, audiocd-notify, tmpfiles). Sam plugin se
+# instalira iz svog LMS repozitorijuma (LMS_PLUGINS, dole), pa ga LMS posle sam ažurira.
 AUDIOCD=$REPO/vendor/audiocd
-PLUGINS=/var/lib/squeezeboxserver/Plugins
-[ -f "$AUDIOCD/AudioCD/install.xml" ] || die "nema $AUDIOCD (pokreni tools/vendor-audiocd.sh)"
-mkdir -p "$PLUGINS"
-rm -rf "$PLUGINS/AudioCD"
-cp -r "$AUDIOCD/AudioCD" "$PLUGINS/AudioCD"
-chown -R squeezeboxserver:nogroup "$PLUGINS"
-find "$PLUGINS/AudioCD" -type d -exec chmod 755 {} +
-find "$PLUGINS/AudioCD" -type f -exec chmod 644 {} +
+[ -f "$AUDIOCD/system/99-audiocd.rules" ] || die "nema $AUDIOCD (pokreni tools/vendor-audiocd.sh)"
 install -m 644 "$AUDIOCD/system/99-audiocd.rules" /etc/udev/rules.d/99-audiocd.rules
 install -m 644 "$AUDIOCD/system/audiocd-notify@.service" /etc/systemd/system/audiocd-notify@.service
 install -m 755 "$AUDIOCD/system/audiocd-notify" /usr/local/lib/audioos/audiocd-notify
@@ -119,38 +112,21 @@ install -m 644 "$AUDIOCD/system/tmpfiles-audiocd.conf" /etc/tmpfiles.d/audiocd.c
 install -m 644 "$AUDIOCD/VERSION" "$SHARE/audiocd.version"
 usermod -aG cdrom squeezeboxserver
 
-say "Unified Music plugin"
-# vendor/unifiedmusic: tools/vendor-unifiedmusic.sh. Ide u Plugins na /data (njegov install.sh
-# ga stavlja u /usr/share, koji je na Audio$OS-u samo za čitanje). Treba mu Material Skin.
-UNIFIED=$REPO/vendor/unifiedmusic
-[ -f "$UNIFIED/UnifiedMusic/install.xml" ] || die "nema $UNIFIED (pokreni tools/vendor-unifiedmusic.sh)"
-rm -rf "$PLUGINS/UnifiedMusic"
-cp -r "$UNIFIED/UnifiedMusic" "$PLUGINS/UnifiedMusic"
-chown -R squeezeboxserver:nogroup "$PLUGINS/UnifiedMusic"
-find "$PLUGINS/UnifiedMusic" -type d -exec chmod 755 {} +
-find "$PLUGINS/UnifiedMusic" -type f -exec chmod 644 {} +
-install -m 644 "$UNIFIED/VERSION" "$SHARE/unifiedmusic.version"
-
-say "Analogni ulaz (AudioIn)"
-# vendor/audioin: tools/vendor-audioin.sh. Slušanje i snimanje analognog izvora sa zvučne kartice
-# (arecord, flac). Snimci idu u AUDIOIN_RIPS_DIR (/data/AudioIn-Rips, Samba deljenje AudioIn-Rips).
+say "Analogni ulaz (AudioIn): sistemski deo"
+# vendor/audioin: tools/vendor-audioin.sh (tmpfiles za /run/audioin). Slušanje i snimanje analognog
+# izvora sa zvučne kartice (arecord, flac); snimci idu u AUDIOIN_RIPS_DIR (/data/AudioIn-Rips, Samba
+# deljenje AudioIn-Rips). Sam plugin se instalira iz svog LMS repozitorijuma (LMS_PLUGINS, dole).
 AUDIOIN=$REPO/vendor/audioin
-[ -f "$AUDIOIN/AudioIn/install.xml" ] || die "nema $AUDIOIN (pokreni tools/vendor-audioin.sh)"
-rm -rf "$PLUGINS/AudioIn"
-cp -r "$AUDIOIN/AudioIn" "$PLUGINS/AudioIn"
-chown -R squeezeboxserver:nogroup "$PLUGINS/AudioIn"
-find "$PLUGINS/AudioIn" -type d -exec chmod 755 {} +
-find "$PLUGINS/AudioIn" -type f -exec chmod 644 {} +
-chmod 755 "$PLUGINS/AudioIn/Bin/audioin-tap"
+[ -f "$AUDIOIN/system/tmpfiles-audioin.conf" ] || die "nema $AUDIOIN (pokreni tools/vendor-audioin.sh)"
 install -m 644 "$AUDIOIN/system/tmpfiles-audioin.conf" /etc/tmpfiles.d/audioin.conf
 install -m 644 "$AUDIOIN/VERSION" "$SHARE/audioin.version"
 usermod -aG audio squeezeboxserver
 
 say "LMS plugini iz repozitorijuma (LMS_PLUGINS)"
 # Material Skin, Music & Artist Information, Qobuz, TIDAL, UPnP/DLNA i Chromecast bridge,
-# Radio Paradise i Cast Now Playing (iz LMS_EXTRA_REPOS): kao iz LMS plugin managera
-# (cache/InstalledPlugins + extensions.prefs, i dodatni repozitorijum), pa ih LMS posle sam
-# ažurira. Prijave (Qobuz, TIDAL) se unose posle instalacije.
+# Radio Paradise, i iz LMS_EXTRA_REPOS Cast Now Playing, AudioCD, AudioIn, Unified Music i Waveform:
+# kao iz LMS plugin managera (cache/InstalledPlugins + extensions.prefs, i dodatni repozitorijumi),
+# pa ih LMS posle sam ažurira. Prijave (Qobuz, TIDAL) se unose posle instalacije.
 /usr/local/sbin/audioos-lms-plugins
 
 say "SR11 UPnP bridge"
