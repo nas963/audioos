@@ -1,7 +1,7 @@
 #!/bin/bash
 # Audio$OS - dodaje VU metar na vec instaliran sistem (bez novog ISO-a):
 #   VU_METER podesavanje i -v za squeezelite (audioos-dac-detect, audioos-apply, setup, defaults.conf),
-#   servis vumeterd (vendor/vumeter) i plugin VU Meter iz repozitorijuma; Waveform i Cast Now Playing se
+#   servis vumeterd (vendor/vumeter) sa python3-numpy (spektar) i plugin VU Meter iz repozitorijuma; Waveform i Cast Now Playing se
 #   osvezavaju na poslednju verziju iz svojih repozitorijuma. Moze da se pokrene ponovo posle novog izdanja.
 #
 #   scp -r <AudioOS repo> na server, pa:  sudo bash tools/upgrade-vumeter.sh
@@ -43,6 +43,11 @@ systemctl enable vumeterd.service 2>/dev/null || ln -sf /etc/systemd/system/vume
 INST
 chmod 755 "$ST/install.sh"
 
+echo "== python3-numpy (analizator spektra)"
+if ! python3 -c "import numpy" 2>/dev/null; then
+    if overlay_active; then in_lower /bin/sh -c "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -q python3-numpy"; fi
+    apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -q python3-numpy
+fi
 if overlay_active; then
     echo "== pravi root (trajno)"
     in_lower /bin/bash "$ST/install.sh"
