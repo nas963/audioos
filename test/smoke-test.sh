@@ -177,6 +177,7 @@ check "plejer 1 svira"                    test "$(rpc "$mac" '["mode","?"]' | jq
 check "plejer 2 svira"                    test "$(rpc "$mac2" '["mode","?"]' | jq -r .result._mode)" = play
 check "VU nivoi plejera 1 dok svira"      r "curl -s -m 5 'http://127.0.0.1:9095/levels?player=$mac' | jq -e '.frames[-1].on == 1 and .frames[-1].p[0] > 0.1'"
 check "VU nivoi plejera 2 dok svira"      r "curl -s -m 5 'http://127.0.0.1:9095/levels?player=$mac2' | jq -e '.frames[-1].on == 1 and .frames[-1].p[0] > 0.1'"
+check "VU spektar (numpy) dok svira"       r "curl -s -m 5 'http://127.0.0.1:9095/levels?player=$mac&mode=spectrum' >/dev/null; sleep 1; curl -s -m 5 'http://127.0.0.1:9095/levels?player=$mac&mode=spectrum' | jq -e '(.frames[-1].sp | length) == 48 and (.frames[-1].sp | max) > -60'"
 r 'cat /proc/asound/card*/pcm0p/sub0/hw_params' | sed 's/^/        /'
 sleep 22
 rpc "$mac" '["stop"]' >/dev/null
