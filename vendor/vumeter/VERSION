@@ -1,4 +1,4 @@
-commit=4201076
+commit=63a061a
 date=2026-11-27
-subject=Release 0.1.2: steady meter delay (frame times), version-based script loading
-plugin_version=0.1.2
+subject=Release 0.2.0: oscilloscope and spectrum analyzer
+plugin_version=0.2.0
