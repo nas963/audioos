@@ -45,10 +45,10 @@ chmod 755 "$ST/install.sh"
 
 if overlay_active; then
     echo "== pravi root (trajno)"
-    in_lower "$ST/install.sh"
+    in_lower /bin/bash "$ST/install.sh"
 fi
 echo "== sistem koji radi"
-"$ST/install.sh"
+/bin/bash "$ST/install.sh"
 systemctl daemon-reload
 
 echo "== plugini: VU Meter (nov), Waveform i Cast Now Playing (poslednja verzija)"
