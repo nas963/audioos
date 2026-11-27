@@ -34,6 +34,7 @@ profiles/<ime>/             sve specifično za jednu mašinu (disk, mreža, LMS 
   vm-test/                  isto kao n100-ns, ali test disk i DHCP (za QEMU)
 vendor/audiocd/             sistemski deo CD plugina: udev, notify, tmpfiles (tools/vendor-audiocd.sh)
 vendor/audioin/             sistemski deo AudioIn plugina: tmpfiles (tools/vendor-audioin.sh)
+vendor/vumeter/             sistemski deo VUMeter plugina: servis vumeterd (tools/vendor-vumeter.sh)
 vendor/sr11bridge/          izmenjeni UPnP bridge za FiiO SR11 (kopija, tools/vendor-sr11bridge.sh)
 scripts/provision.sh        Debian 13 -> Audio$OS: paketi, LMS, plugini, servisi (treba internet)
 scripts/configure.sh        primena profila, bez interneta (koristi i instaler)
@@ -101,7 +102,7 @@ serversko „Save as default" sa `techInfo` i `browseTechInfo`.
 | Plugin | Odakle |
 |---|---|
 | Material Skin, Music & Artist Information, Qobuz, TIDAL, YouTube, UPnP/DLNA Bridge, Chromecast Bridge (CastBridge), Radio Paradise, DSDPlayer | zvanični LMS repozitorijum (`LMS_PLUGINS` u defaults.conf) |
-| Cast Now Playing, AudioCD, AudioIn, Unified Music, Waveform, Material Routing | repozitorijumi plugina (`LMS_EXTRA_REPOS`, nas963/lyrion-*) |
+| Cast Now Playing, AudioCD, AudioIn, Unified Music, Waveform, Material Routing, VU Meter | repozitorijumi plugina (`LMS_EXTRA_REPOS`, nas963/lyrion-*) |
 
 Plugini iz repozitorijuma se pri pravljenju ISO-a preuzimaju i proveravaju (SHA1) i
 instaliraju kao iz LMS plugin managera, pa ih LMS posle sam ažurira (Settings > Plugins).
@@ -120,6 +121,13 @@ preuzme sam i instalira je pri sledećem restartu (npr. noćnom).
 
 Waveform računa talasni oblik pesama iz biblioteke u pozadini (kao Roon); Cast Now Playing i
 Material ga prikazuju umesto trake napretka.
+
+VU Meter: VU metar za oba lokalna plejera, za svaki izvor (CD, biblioteka, Qobuz, TIDAL, radio), u
+Material-u i na TV-u (Cast Now Playing), kao analogne kazaljke ili trake; izgled se bira posebno za
+Material i za TV u podešavanjima plugina. Sa `VU_METER=on` (podrazumevano; `setup` -> Plejer i DAC)
+squeezelite dobija `-v` i kopira izlaz u deljenu memoriju, a servis `vumeterd` (niskog prioriteta, port
+9095) iz nje računa nivoe. Zvuk se ne dira (bit-perfect test prolazi sa `-v`). Servis usput snima talas
+pesama sa strimova koje su odslušane cele, pa ih Waveform sledeći put prikazuje odmah.
 
 Material Routing: adresa u adres baru prati otvorenu stranicu podešavanja u Material-u (Server
 settings, stranice pluginova), pa refresh ponovo otvara istu stranicu, a Back vraća na prethodnu

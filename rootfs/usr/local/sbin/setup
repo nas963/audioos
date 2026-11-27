@@ -55,6 +55,7 @@ P UPSAMPLE      player enum  "Upsampling"                          "Resampling i
 P SQ_ALSA       player text  "ALSA buffer|ALSA bafer"             "squeezelite -a  <buffer ms>:<periods>:<format>:<mmap>. Both players.|squeezelite -a  <bafer ms>:<periode>:<format>:<mmap>. Oba plejera." '^[0-9]*:[0-9]*:[0-9a-zA-Z_]*:[01]?$'
 P SQ_BUFFER     player text  "Stream/output buffer|Bafer strima/izlaza" "squeezelite -b  <stream KB>:<output KB>. Both players; reduced automatically to at most 50% of RAM in total.|squeezelite -b  <stream KB>:<output KB>. Oba plejera; automatski se smanjuje na najviše 50% RAM-a ukupno." '^[0-9]+:[0-9]+$'
 P SQ_RT_PRIO    player int   "Player RT priority|RT prioritet plejera" "RT priority of the squeezelite output thread. Both players.|RT prioritet izlazne niti squeezelite-a. Oba plejera." "1-99"
+P VU_METER      player enum  "VU meter|VU metar"                 "on = the players share their output levels (squeezelite -v) with the VU service (plugin VUMeter: VU meter in Material Skin and on the TV, waveforms of streamed tracks). The sound is not touched. Both players.|on = plejeri daju nivoe izlaza (squeezelite -v) VU servisu (plugin VUMeter: VU metar u Material Skin-u i na TV-u, talasi pesama sa strimova). Zvuk se ne dira. Oba plejera." "on=on|uključen;off=off|isključen"
 P SQ_EXTRA      player text  "Extra arguments|Dodatni argumenti"   "Extra squeezelite arguments (advanced). Both players.|Dodatni argumenti za squeezelite (napredno). Oba plejera."
 
 # Plejer 2 (drugi DAC, npr. USB -> S/PDIF konverter)

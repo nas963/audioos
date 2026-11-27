@@ -139,6 +139,8 @@ detect() {
             *) [ -z "$dsd_arg" ] && [ "${sq_max:-352800}" -lt 352800 ] && args+=(-e dsd) ;;
         esac
         [ "$UPSAMPLE" != off ] && args+=(-R "$UPSAMPLE")
+        # VU metar (VU_METER): squeezelite kopira izlaz u deljenu memoriju, servis vumeterd je čita
+        case " $SQ_EXTRA " in *" -v "*) ;; *) [ "${VU_METER:-on}" = on ] && args+=(-v) ;; esac
         # shellcheck disable=SC2206
         [ -n "$SQ_EXTRA" ] && args+=($SQ_EXTRA)
 

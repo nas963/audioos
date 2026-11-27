@@ -225,6 +225,8 @@ else
     systemctl stop smbd.service wsdd2.service 2>/dev/null || true
 fi
 music_live
+# VU servis (VU_METER): drop-in proverava podešavanje pri startu; plejeri dobijaju -v preko audioos-detect
+systemctl restart vumeterd.service 2>/dev/null || true
 # SR11 bridge (SR11_BRIDGE): LMS se restartuje samo ako se nešto menja.
 /usr/local/sbin/audioos-sr11-bridge apply 2>/dev/null | grep -v "nothing to change\|nema izmena" || true
 # Mac mini (profil macmini): paljenje posle nestanka struje (MACMINI_AUTOPOWER), USB portovi

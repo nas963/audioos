@@ -122,10 +122,30 @@ install -m 644 "$AUDIOIN/system/tmpfiles-audioin.conf" /etc/tmpfiles.d/audioin.c
 install -m 644 "$AUDIOIN/VERSION" "$SHARE/audioin.version"
 usermod -aG audio squeezeboxserver
 
+say "VU metar (VUMeter): servis vumeterd"
+# vendor/vumeter: tools/vendor-vumeter.sh. Servis čita nivoe iz deljene memorije squeezelite-a (-v, kad je
+# VU_METER=on) i daje ih Material-u i Cast pluginu; snima i talase pesama sa strimova za Waveform.
+# Sam plugin se instalira iz svog LMS repozitorijuma (LMS_PLUGINS, dole).
+VUM=$REPO/vendor/vumeter
+[ -f "$VUM/system/vumeterd" ] || die "nema $VUM (pokreni tools/vendor-vumeter.sh)"
+install -D -m 755 "$VUM/system/vumeterd" /usr/local/lib/vumeter/vumeterd
+install -m 644 "$VUM/system/vumeterd.service" /etc/systemd/system/vumeterd.service
+install -d /etc/systemd/system/vumeterd.service.d
+cat > /etc/systemd/system/vumeterd.service.d/audioos.conf <<'UNIT'
+[Unit]
+After=audioos-detect.service lyrionmusicserver.service
+
+[Service]
+# VU_METER=off u audioos.conf: servis se ne pokreće (audioos-apply ga restartuje pri promeni)
+ExecCondition=+/bin/sh -c '! grep -qE "^VU_METER=.?off" /etc/audioos/audioos.conf 2>/dev/null'
+UNIT
+install -m 644 "$VUM/VERSION" "$SHARE/vumeter.version"
+systemctl enable vumeterd.service
+
 say "LMS plugini iz repozitorijuma (LMS_PLUGINS)"
 # Material Skin, Music & Artist Information, Qobuz, TIDAL, UPnP/DLNA i Chromecast bridge,
-# Radio Paradise, i iz LMS_EXTRA_REPOS Cast Now Playing, AudioCD, AudioIn, Unified Music, Waveform
-# i Material Routing:
+# Radio Paradise, i iz LMS_EXTRA_REPOS Cast Now Playing, AudioCD, AudioIn, Unified Music, Waveform,
+# Material Routing i VU Meter:
 # kao iz LMS plugin managera (cache/InstalledPlugins + extensions.prefs, i dodatni repozitorijumi),
 # pa ih LMS posle sam ažurira. Prijave (Qobuz, TIDAL) se unose posle instalacije.
 /usr/local/sbin/audioos-lms-plugins
