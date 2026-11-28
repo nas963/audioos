@@ -1,4 +1,4 @@
-commit=63a061a
+commit=8da3036
 date=2026-11-27
-subject=Release 0.2.0: oscilloscope and spectrum analyzer
-plugin_version=0.2.0
+subject=Release 0.2.1: spectrum bar gaps, faster settings pickup in Material
+plugin_version=0.2.1
