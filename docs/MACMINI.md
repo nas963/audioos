@@ -91,6 +91,9 @@ upravlja:
 
 Siri Remote i noviji Apple TV daljinski rade preko Bluetooth-a i ne mogu se koristiti.
 
+Provereno na Mac mini Late 2012 (Macmini6,1): aluminijumski Apple Remote A1294 (svi tasteri) i
+telefon sa IR odašiljačem, profil Apple TV.
+
 Uključuje se u `setup` → Sistem i održavanje → **Apple Remote (IR)** (`MACMINI_IR`):
 
 | Vrednost | |
