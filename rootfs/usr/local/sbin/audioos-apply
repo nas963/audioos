@@ -1,8 +1,8 @@
 #!/bin/bash
-# Audio$OS - primenjuje /etc/audioos/audioos.conf.
-#   audioos-apply            primeni sve (servisi se restartuju po potrebi)
-#   audioos-apply --offline  samo generiši fajlove (koristi provision/instaler)
-# Sa read-only root-om fajlovi se upisuju i u pravi root, pa važe i posle restarta.
+# Audio$OS - applies /etc/audioos/audioos.conf.
+#   audioos-apply            apply everything (services restart as needed)
+#   audioos-apply --offline  only generate the files (used by provision/the installer)
+# With a read-only root the files are also written to the real root, so they hold after a restart.
 set -euo pipefail
 . /usr/local/lib/audioos/common.sh
 need_root
@@ -21,9 +21,9 @@ fi
 [ "$PMQOS_LATENCY_US" = 0 ] && cmd+=" processor.max_cstate=1 intel_idle.max_cstate=1"
 [ "$READONLY_ROOT" = on ] && cmd+=" audioos.overlay=1" || cmd+=" audioos.overlay=0"
 
-# Fajl se upisuje (stdin) samo ako se sadržaj menja; vraća 0 ako je upisan.
-# Sa read-only root-om svaki nepotreban upis, a pogotovo zamena fajla (ln -sf,
-# systemctl enable/disable), ostavlja pravi root otvoren za pisanje do restarta.
+# The file (stdin) is written only if the content changes; returns 0 if it was written.
+# With a read-only root every needless write, and above all replacing a file (ln -sf,
+# systemctl enable/disable), leaves the real root open for writing until a restart.
 put() {
     local f=$1 t
     t=$(cat)
@@ -44,7 +44,7 @@ gen_files() {
             update-grub 2>/dev/null || log "$(M "update-grub failed" "update-grub nije uspeo")"
         fi
     fi
-    # Noćni restart
+    # Nightly restart
     local dropin=/etc/systemd/system/audioos-nightly-reboot.timer.d
     if [ "$NIGHTLY_REBOOT" = off ]; then
         if [ -e "$dropin" ]; then rm -rf "$dropin"; fi
@@ -60,7 +60,7 @@ gen_files() {
     gen_music
 }
 
-# Ime servera, vremenska zona, Samba. Prazne vrednosti = ostaje kako je instalirano.
+# Server name, time zone, Samba. Empty values = stays as installed.
 gen_system() {
     if [ -n "$HOST_NAME" ]; then
         [[ $HOST_NAME =~ ^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$ ]] \
@@ -89,7 +89,7 @@ EOF
     esac
 }
 
-# Mreža (žični interfejs). NET_MODE prazno = fajl iz instalacije se ne dira.
+# Network (wired interface). NET_MODE empty = the file from the install is left alone.
 NET_FILE=/etc/systemd/network/20-wired.network
 gen_network() {
     local ipre='([0-9]{1,3}\.){3}[0-9]{1,3}' dns
@@ -97,7 +97,7 @@ gen_network() {
         "") return 0 ;;
         dhcp)
             put "$NET_FILE" <<'EOF' || true
-# Audio$OS - DHCP (sudo setup -> Mreža)
+# Audio$OS - DHCP (sudo setup -> Network)
 [Match]
 Name=en* eth*
 
@@ -112,7 +112,7 @@ EOF
             [[ $NET_ADDRESS =~ ^$ipre/[0-9]{1,2}$ ]] || die "NET_ADDRESS: $(M "must be address/mask, e.g." "mora biti adresa/maska, npr.") 192.168.1.50/24"
             [ -z "$NET_GATEWAY" ] || [[ $NET_GATEWAY =~ ^$ipre$ ]] || die "NET_GATEWAY: $(M "invalid address" "nije ispravna adresa")"
             {
-                echo "# Audio\$OS - statička adresa (sudo setup -> Mreža)"
+                echo "# Audio\$OS - static address (sudo setup -> Network)"
                 echo "[Match]"
                 echo "Name=en* eth*"
                 echo
@@ -128,10 +128,10 @@ EOF
     esac
 }
 
-# Disk sa muzikom: MUSIC_AUTO=yes -> montira ga audioos-music-mount (MUSIC_DEV ili
-# najveći disk), pa se stari unos iz /etc/fstab (profil) uklanja.
-# MUSIC_AUTO=no -> disk je u /etc/fstab (profil, npr. n100-ns).
-# MUSIC_SHARE -> mrežni folder umesto diska (montira ga audioos-music-mount), kao MUSIC_AUTO=yes.
+# Music disk: MUSIC_AUTO=yes -> mounted by audioos-music-mount (MUSIC_DEV or
+# the largest disk), so the old entry in /etc/fstab (profile) is removed.
+# MUSIC_AUTO=no -> the disk is in /etc/fstab (profile, e.g. n100-ns).
+# MUSIC_SHARE -> a network folder instead of a disk (mounted by audioos-music-mount), like MUSIC_AUTO=yes.
 gen_music() {
     local pl dropin=/etc/systemd/system/lyrionmusicserver.service.d deps
     pl=$(awk '$1 == "playlists" {print $2}' /etc/audioos/persist.list 2>/dev/null || true)
@@ -155,7 +155,7 @@ After=audioos-detect.service
 $deps
 
 [Service]
-# SR11 UPnP bridge (SR11_BRIDGE): provera pre svakog starta, kao root (+), greška ne zaustavlja LMS (-).
+# SR11 UPnP bridge (SR11_BRIDGE): checked before every start, as root (+), an error does not stop LMS (-).
 ExecStartPre=-+/usr/local/sbin/audioos-sr11-bridge check
 Nice=5
 IOSchedulingClass=best-effort
@@ -165,13 +165,13 @@ RestartSec=5
 EOF
 }
 
-# Uživo: muzika ponovo montirana ako se promenio izbor diska, mrežni folder ili folder.
+# Live: the music is mounted again if the disk choice, the network folder or the folder changed.
 music_live() {
     [ "$MUSIC_AUTO" = yes ] || [ -n "$MUSIC_SHARE" ] || return 0
     local want="" cur
     cur=$(findmnt -no SOURCE --mountpoint "$MUSIC_DIR" 2>/dev/null | head -1 || true)
     if [ -n "$MUSIC_SHARE" ]; then
-        # isti folder, isti mod (ro, ili rw sa MUSIC_SHARE_WRITE=yes): nista
+        # same folder, same mode (ro, or rw with MUSIC_SHARE_WRITE=yes): nothing to do
         local mode=ro cur_mode
         [ "${MUSIC_SHARE_WRITE:-no}" = yes ] && mode=rw
         cur_mode=$(findmnt -no OPTIONS --mountpoint "$MUSIC_DIR" 2>/dev/null | head -1 | cut -d, -f1 || true)
@@ -187,7 +187,7 @@ music_live() {
     systemctl stop "$LMS_SERVICE" smbd.service 2>/dev/null || true
     if [ -n "$cur" ]; then umount "$MUSIC_DIR" 2>/dev/null || umount -l "$MUSIC_DIR" || true; fi
     if [ -n "$MUSIC_SHARE" ]; then
-        # Samba radi i dok se montira (mrežni folder može biti i na ovom serveru).
+        # Samba runs during the mount too (the network folder can be on this server as well).
         if [ "$SAMBA" = on ]; then systemctl start smbd.service || true; fi
         /usr/local/sbin/audioos-music-mount --now 2>&1 | sed "s/^audioos: /  /" || true
         [ "$(findmnt -no SOURCE --mountpoint "$MUSIC_DIR" 2>/dev/null | head -1)" = "$MUSIC_SHARE" ] \
@@ -225,11 +225,11 @@ else
     systemctl stop smbd.service wsdd2.service 2>/dev/null || true
 fi
 music_live
-# VU servis (VU_METER): drop-in proverava podešavanje pri startu; plejeri dobijaju -v preko audioos-detect
+# VU service (VU_METER): a drop-in checks the setting at start; the players get -v through audioos-detect
 systemctl restart vumeterd.service 2>/dev/null || true
-# SR11 bridge (SR11_BRIDGE): LMS se restartuje samo ako se nešto menja.
+# SR11 bridge (SR11_BRIDGE): LMS restarts only if something changes.
 /usr/local/sbin/audioos-sr11-bridge apply 2>/dev/null | grep -v "nothing to change\|nema izmena" || true
-# Mac mini (profil macmini): paljenje posle nestanka struje (MACMINI_AUTOPOWER), USB portovi
+# Mac mini (profile macmini): power on after a power failure (MACMINI_AUTOPOWER), USB ports
 # (MACMINI_USB2_PORTS), Apple Remote (MACMINI_IR).
 for u in audioos-macmini-autopower audioos-macmini-usbroute audioos-macmini-ir; do
     [ -f "/etc/systemd/system/$u.service" ] && { systemctl restart "$u.service" 2>/dev/null || true; }

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Audio$OS - settings menu (TUI, whiptail) / podešavanja u meniju.
+# Audio$OS - settings menu (TUI, whiptail), in English or Serbian.
 #
 #   setup                     menu (asks for sudo itself)
 #   setup --list              all settings: key, current value, source
@@ -16,7 +16,7 @@ set -uo pipefail
 AUDIOOS_LIB=${AUDIOOS_LIB:-/usr/local/lib/audioos}
 # shellcheck source=../lib/audioos/common.sh
 . "$AUDIOOS_LIB/common.sh"
-# Testovi: AUDIOOS_SETUP_CONF / AUDIOOS_SETUP_DEFAULTS umesto sistemskih fajlova.
+# Tests: AUDIOOS_SETUP_CONF / AUDIOOS_SETUP_DEFAULTS instead of the system files.
 CONF=${AUDIOOS_SETUP_CONF:-$AUDIOOS_CONF}
 DEFAULTS=${AUDIOOS_SETUP_DEFAULTS:-$AUDIOOS_LIB/defaults.conf}
 APPLY=${AUDIOOS_SETUP_APPLY:-/usr/local/sbin/audioos-apply}
@@ -29,12 +29,12 @@ if [ "$(id -u)" -ne 0 ] && [ -z "${AUDIOOS_SETUP_CONF:-}" ]; then
 fi
 
 # ---------------------------------------------------------------------------
-# Opis podešavanja: P KLJUČ odeljak tip "naziv" "objašnjenje" "spec"
-#   naziv i objašnjenje: "English|Srpski"
-#   enum   spec = "vrednost=English|Srpski;vrednost=..."   (+ "*" na kraju: i ručni unos)
+# Setting description: P KEY section type "name" "explanation" "spec"
+#   name and explanation: "English|Srpski"
+#   enum   spec = "value=English|Srpski;value=..."   (+ "*" at the end: manual input too)
 #   int    spec = "min-max"
-#   text   spec = regex (prazno = bilo šta)
-#   special: dac, cpu, music, musicdir, net, tz, time, ...  (sopstveni dijalog)
+#   text   spec = regex (empty = anything)
+#   special: dac, cpu, music, musicdir, net, tz, time, ...  (own dialog)
 # ---------------------------------------------------------------------------
 declare -A P_SEC P_TYPE P_LABEL P_HELP P_SPEC DEF CUR INCONF PEND
 KEYS=()
@@ -44,7 +44,7 @@ DSD_SPEC="auto=native if the DAC supports it, otherwise DoP|native ako DAC podr�
 RATES_SPEC="auto=from the DAC (recommended)|iz DAC-a (preporuka);44100-192000=up to 192 kHz|do 192 kHz;44100-384000=up to 384 kHz|do 384 kHz;*"
 MAXRATE_SPEC="=no limit|bez ograničenja;96000=96 kHz;192000=192 kHz;384000=384 kHz;768000=768 kHz;*"
 
-# Plejer 1 (DAC 1)
+# Player 1 (DAC 1)
 P PLAYER_NAME   player text  "Player name|Ime plejera"            "Name of the local player in LMS and apps.|Ime lokalnog plejera u LMS-u i aplikacijama." '^.{1,40}$'
 P DAC_CARD      player dac   "DAC"                                 "auto = first USB sound card. Or a specific card (ALSA name).|auto = prva USB zvučna kartica. Ili tačno određena kartica (ALSA ime)."
 P DSD_MODE      player enum  "DSD"                                 "How DSD is sent to the DAC.|Kako se DSD šalje DAC-u." "$DSD_SPEC"
@@ -58,7 +58,7 @@ P SQ_RT_PRIO    player int   "Player RT priority|RT prioritet plejera" "RT prior
 P VU_METER      player enum  "VU meter|VU metar"                 "on = the players share their output levels (squeezelite -v) with the VU service (plugin VUMeter: VU meter in Material Skin and on the TV, waveforms of streamed tracks). The sound is not touched. Both players.|on = plejeri daju nivoe izlaza (squeezelite -v) VU servisu (plugin VUMeter: VU metar u Material Skin-u i na TV-u, talasi pesama sa strimova). Zvuk se ne dira. Oba plejera." "on=on|uključen;off=off|isključen"
 P SQ_EXTRA      player text  "Extra arguments|Dodatni argumenti"   "Extra squeezelite arguments (advanced). Both players.|Dodatni argumenti za squeezelite (napredno). Oba plejera."
 
-# Plejer 2 (drugi DAC, npr. USB -> S/PDIF konverter)
+# Player 2 (second DAC, e.g. a USB -> S/PDIF converter)
 P DAC2_CARD     dac2 dac   "Second DAC|Drugi DAC"                 "off = no second player. auto = another USB sound card (not the one of DAC 1). Or a specific card (ALSA name) - recommended with two DACs.|off = nema drugog plejera. auto = druga USB zvučna kartica (ne ona od DAC-a 1). Ili tačno određena kartica (ALSA ime) - preporuka sa dva DAC-a."
 P PLAYER2_NAME  dac2 text  "Player name|Ime plejera"              "Name of the second local player in LMS and apps.|Ime drugog lokalnog plejera u LMS-u i aplikacijama." '^.{1,40}$'
 P DSD2_MODE     dac2 enum  "DSD"                                   "How DSD is sent to the second DAC. USB -> S/PDIF converter: dop only if the DAC behind it supports DoP, otherwise off.|Kako se DSD šalje drugom DAC-u. USB -> S/PDIF konverter: dop samo ako DAC iza njega podržava DoP, inače off." "$DSD_SPEC"
@@ -66,7 +66,7 @@ P SQ2_RATES     dac2 enum  "Sample rates|Frekvencije"             "Sample rates 
 P SQ2_MAX_RATE  dac2 enum  "Max sample rate|Najviša frekvencija"  "Upper limit for the second DAC. Empty = no limit.|Gornja granica za drugi DAC. Prazno = bez ograničenja." "$MAXRATE_SPEC"
 P PLAYER2_VOLUME dac2 enum "Volume|Jačina" "fixed = the system sets the second player to fixed 100% at every start and when a DAC is connected. keep = the volume set in LMS is left alone.|fixed = sistem pri svakom startu i priključenju DAC-a postavlja drugi plejer na fiksnih 100%. keep = jačina podešena u LMS-u se ne dira." "fixed=fixed 100% (bit-perfect)|fiksno 100% (bit-perfect);keep=as set in LMS|kako je podešeno u LMS-u"
 
-# CPU i latencija
+# CPU and latency
 P ISOLATE_CPU   cpu cpu   "Isolated core|Izolovano jezgro"        "Core only for playback (both players). auto = last core (hybrid CPU: last P core).|Jezgro samo za reprodukciju (oba plejera). auto = poslednje (hibridni CPU: poslednje P jezgro)."
 P ISOLATE_SMT   cpu enum  "Hyper-Threading pair|Hyper-Threading par" "With Hyper-Threading: isolate the whole physical core or just one thread.|Sa Hyper-Threading-om: izolovati celo fizičko jezgro ili samo jednu nit." "core=whole physical core (recommended)|celo fizičko jezgro (preporuka);thread=one thread only|samo jedna nit"
 P CPU_GOVERNOR  cpu enum  "CPU governor"                           "CPU speed.|Brzina procesora." "performance=always the highest (recommended)|uvek najviša (preporuka);schedutil=by load|po opterećenju;powersave=saves power|štedi struju"
@@ -74,7 +74,7 @@ P PMQOS_LATENCY_US cpu enum "C-states (latency)|C-stanja (latencija)" "Max CPU w
 P IRQ_RT_PRIO   cpu int   "USB IRQ RT priority|RT prioritet USB IRQ" "RT priority of the IRQ thread of the DAC USB controller(s).|RT prioritet IRQ niti USB kontrolera DAC-ova." "1-99"
 P MITIGATIONS   cpu enum  "Mitigations (Spectre...)|Zaštite (Spectre...)" "CPU protection against attacks. off is faster, only for a server in a home network.|Zaštite procesora od napada. off je brže, samo za server u kućnoj mreži." "on=on|uključene;off=off (faster)|isključene (brže)"
 
-# Muzika i diskovi
+# Music and disks
 P MUSIC_DIR     music musicdir "Music folder|Folder sa muzikom"  "Where the music disk is mounted. Samba and the LMS library can be updated automatically.|Gde se montira disk sa muzikom. Samba i LMS biblioteka se mogu prepraviti automatski."
 P MUSIC_AUTO    music music    "Music disk|Disk sa muzikom"      "Which disk is the music disk.|Koji disk je disk sa muzikom."
 P MUSIC_DEV     music hidden   "Disk (MUSIC_DEV)"                 "With MUSIC_AUTO: exactly this disk (UUID=... or LABEL=...).|Uz MUSIC_AUTO: tačno ovaj disk (UUID=... ili LABEL=...)."
@@ -84,7 +84,7 @@ P HDD_SPINDOWN_MIN music int   "HDD spin-down (min)|HDD spavanje (min)" "Minutes
 P CD_RIPS_DIR   music text     "CD rips folder|Folder za CD rip-ove" "Where the CD plugin saves rips (Samba share CD-Rips).|Gde CD plugin snima rip-ove (Samba deljenje CD-Rips)." '^/[^ ]*$'
 P AUDIOIN_RIPS_DIR music text "Recordings folder (AudioIn)|Folder za snimke (AudioIn)" "Where the AudioIn plugin saves analog input recordings (Samba share AudioIn-Rips).|Gde AudioIn plugin snima analogni ulaz (Samba deljenje AudioIn-Rips)." '^/[^ ]*$'
 
-# Mreža
+# Network
 P HOST_NAME     net hostname "Server name|Ime servera"          "Name on the network (Samba, router, ssh). Empty = from installation.|Ime na mreži (Samba, ruter, ssh). Prazno = iz instalacije."
 P NET_MODE      net net      "Address|Adresa"                    "DHCP (the router assigns the address) or a static address.|DHCP (adresu daje ruter) ili statička adresa."
 P NET_ADDRESS   net hidden   "Static address|Statička adresa"   "address/mask, e.g. 192.168.1.50/24|adresa/maska, npr. 192.168.1.50/24"
@@ -93,14 +93,14 @@ P NET_DNS       net hidden   "DNS"                               "DNS servers se
 P SAMBA         net enum     "Samba (sharing)|Samba (deljenje)" "Music sharing on the network (Windows/Mac/Android).|Deljenje muzike na mreži (Windows/Mac/Android)." "on=on|uključeno;off=off|isključeno"
 P SR11_BRIDGE   net enum     "SR11 UPnP bridge"                  "Modified UPnP/DLNA bridge for the FiiO SR11: replaces the bridge program of the UPnPBridge plugin (only the version it was built on) and adds the SR11 options to the SR11 device. Checked at every LMS start; LMS restarts when applied.|Izmenjeni UPnP/DLNA bridge za FiiO SR11: zamenjuje program UPnPBridge plugina (samo verziju na kojoj je izgrađen) i dodaje SR11 opcije uređaju SR11. Proverava se pri svakom startu LMS-a; pri primeni se LMS restartuje." "on=on: SR11 bridge + SR11 options|uključen: SR11 bridge + SR11 opcije;off=off: original plugin|isključen: originalni plugin"
 
-# Sistem i održavanje
+# System and maintenance
 P UI_LANG       sys enum  "Language|Jezik"                       "Language of menus and system messages.|Jezik menija i poruka sistema." "en=English;sr=Srpski"
 P READONLY_ROOT sys enum  "Read-only system|Read-only sistem"   "on = the system runs in RAM, a power cut cannot damage it.|on = sistem radi u RAM-u, nestanak struje ne može da ga ošteti." "on=on (recommended)|uključen (preporuka);off=off|isključen"
 P NIGHTLY_REBOOT sys time "Nightly reboot|Noćni restart"        "Every day at HH:MM (postponed while something is playing), or off.|Svakog dana u HH:MM (preskače se dok nešto svira), ili off."
 P TIMEZONE      sys tz    "Time zone|Vremenska zona"            "e.g. Europe/Belgrade|npr. Europe/Belgrade"
 P LMS_CHANNEL   sys enum  "LMS channel|LMS kanal"               "Which LMS releases audioos-update installs.|Koja izdanja LMS-a instalira audioos-update." "stable=stable (recommended)|stabilna (preporuka);nightly=development|razvojna"
 P LMS_VERSION   sys text  "LMS version|LMS verzija"             "latest or an exact version (e.g. 9.1.1). Used by the next: sudo audioos-update lms|latest ili tačna verzija (npr. 9.1.1). Važi pri sledećem: sudo audioos-update lms" '^(latest|[0-9]+(\.[0-9]+)*)$'
-# Mac mini (profil macmini)
+# Mac mini (profile macmini)
 if [ "$(cat /etc/audioos/profile 2>/dev/null)" = macmini ]; then
 P MACMINI_AUTOPOWER sys enum "Power on after power failure|Paljenje posle nestanka struje" "Mac mini 2011-2014: switches on by itself when power returns (like the macOS option).|Mac mini 2011-2014: sam se upali kad se struja vrati (kao opcija u macOS-u)." "yes=yes|da;no=no|ne"
 P MACMINI_IR sys enum "Apple Remote (IR)|Apple Remote (IR)" "Mac mini 2011-2014: the Apple Remote (white or aluminium; or a phone with an IR blaster, profile Apple TV) controls a local player: Play/Pause, next/previous track, Menu = stop. Volume keys only work when the player volume is not fixed at 100%. off = IR receiver switched off.|Mac mini 2011-2014: Apple Remote (beli ili aluminijumski; ili telefon sa IR odašiljačem, profil Apple TV) upravlja lokalnim plejerom: Play/Pause, sledeća/prethodna pesma, Menu = stop. Tasteri za jačinu rade samo ako jačina plejera nije fiksna 100%. off = IR prijemnik isključen." "off=off|isključen;auto=the player that is playing, otherwise player 1|plejer koji svira, inače plejer 1;1=player 1|plejer 1;2=player 2|plejer 2"
@@ -113,11 +113,11 @@ declare -A SEC_NAME=([player]="Player and DAC|Plejer i DAC" [dac2]="Second DAC (
                      [net]="Network and sharing|Mreža i deljenje" [sys]="System and maintenance|Sistem i održavanje")
 
 # ---------------------------------------------------------------------------
-# Učitavanje i upis podešavanja
+# Loading and saving the settings
 # ---------------------------------------------------------------------------
 load_values() {
     local k
-    # Podrazumevane vrednosti i vrednosti iz audioos.conf, svaka u svom procesu.
+    # Default values and values from audioos.conf, each in its own process.
     # shellcheck disable=SC1090
     while IFS= read -r -d '' k && IFS= read -r -d '' v; do DEF[$k]=$v; done < <(
         set +u; . "$DEFAULTS"; for k in "${KEYS[@]}"; do printf '%s\0%s\0' "$k" "${!k-}"; done)
@@ -131,15 +131,15 @@ load_values() {
     UI_LANG=${CUR[UI_LANG]:-en}
 }
 
-# Vrednost koja važi posle primene (nesačuvana izmena ima prednost).
+# The value that holds after applying (an unsaved change comes first).
 val() { if [ -n "${PEND[$1]+x}" ]; then printf '%s\n' "${PEND[$1]}"; else printf '%s\n' "${CUR[$1]}"; fi; }
 label() { L "${P_LABEL[$1]}"; }
 
-# Poravnanje i skraćivanje po broju slova (ne bajtova - š, č, ž...).
+# Padding and cutting by the number of letters (not bytes - š, č, ž...).
 pad()   { local s=$1; printf '%s%*s' "$s" $(( $2 > ${#s} ? $2 - ${#s} : 0 )) ''; }
 trunc() { local s=$1; [ ${#s} -le "$2" ] && printf '%s' "$s" || printf '%s…' "${s:0:$(($2 - 1))}"; }
 
-# Upis jednog ključa u audioos.conf; vrednost jednaka podrazumevanoj briše red.
+# Writes one key to audioos.conf; a value equal to the default removes the line.
 conf_write() {
     local k=$1 v=$2 line tmp
     mkdir -p "$(dirname "$CONF")"; touch "$CONF"
@@ -160,7 +160,7 @@ save_pending() {
 }
 
 # ---------------------------------------------------------------------------
-# Provera vrednosti (vraća poruku o grešci, prazno = u redu)
+# Value check (returns an error message, empty = fine)
 # ---------------------------------------------------------------------------
 check_value() {
     local k=$1 v=$2 spec=${P_SPEC[$1]} lo hi
@@ -200,7 +200,7 @@ check_value() {
 enum_values() { tr ';' '\n' <<< "${P_SPEC[$1]}" | grep -v '^\*$' | cut -d= -f1 | paste -sd' '; }
 
 # ---------------------------------------------------------------------------
-# Stanje sistema za prikaz praznih (= iz instalacije) vrednosti
+# System state for showing empty (= from the install) values
 # ---------------------------------------------------------------------------
 sys_hostname() { cat /etc/hostname 2>/dev/null || hostname; }
 sys_net_mode() {
@@ -209,7 +209,7 @@ sys_net_mode() {
 }
 sys_net_get() { sed -n "s/^$1=//p" /etc/systemd/network/20-wired.network 2>/dev/null | paste -sd' '; }
 fstab_music() { awk -v d="$1" '$0 !~ /^[[:space:]]*#/ && $2 == d {print $1; exit}' /etc/fstab 2>/dev/null; }
-# DAC koji plejer sada koristi (iz audioos-dac-detect): dac_now 1|2 [id|name]
+# The DAC the player uses now (from audioos-dac-detect): dac_now 1|2 [id|name]
 dac_now() {
     local f=$AUDIOOS_RUN/dac.env; [ "$1" = 2 ] && f=$AUDIOOS_RUN/dac2.env
     # shellcheck source=/dev/null
@@ -217,7 +217,7 @@ dac_now() {
      if [ "${2:-name}" = id ]; then echo "$DAC_ID"; else echo "$DAC_NAME"; fi)
 }
 
-# Tekst vrednosti za meni.
+# Value text for the menu.
 show() {
     local k=$1 v n; v=$(val "$k")
     case "$k" in
@@ -246,7 +246,7 @@ show() {
     printf '%s' "$v"
 }
 
-# Oznaka izvora vrednosti.
+# Marker for where a value comes from.
 mark() {
     local k=$1
     if [ -n "${PEND[$k]+x}" ] && [ "${PEND[$k]}" != "${CUR[$k]}" ]; then M "* unsaved" "* nesačuvano"
@@ -257,7 +257,7 @@ mark() {
 # ---------------------------------------------------------------------------
 # whiptail
 # ---------------------------------------------------------------------------
-# Lokalna konzola (TERM=linux) nema slova š, č, ž... - ispisuju se bez kvačica.
+# The local console (TERM=linux) has no letters š, č, ž... - they are shown without diacritics.
 ascii() { sed 's/š/s/g;s/Š/S/g;s/č/c/g;s/Č/C/g;s/ć/c/g;s/Ć/C/g;s/ž/z/g;s/Ž/Z/g;s/đ/dj/g;s/Đ/Dj/g;s/µ/u/g;s/…/../g'; }
 TITLE="Audio\$OS setup"
 wt() {
@@ -267,7 +267,7 @@ wt() {
     else
         a=("$@")
     fi
-    # --menu: visina liste i prozora po dužini teksta i broju stavki (da se tekst ne seče).
+    # --menu: height of the list and the window by text length and item count (so the text is not cut).
     local i j n l tl=0 h mh
     for ((i = 0; i < ${#a[@]}; i++)); do
         [ "${a[$i]}" = --menu ] || continue
@@ -291,11 +291,11 @@ size() {
 msg()   { wt --title "$1" --msgbox "$2" "$H" "$W"; }
 ask()   { wt --title "$1" --yes-button "${3:-$(M Yes Da)}" --no-button "${4:-$(M No Ne)}" --yesno "$2" "$H" "$W"; }
 input() { wt --title "$1" --inputbox "$2" "$H" "$W" "$3"; }
-# infobox se u xterm-u ne vidi (alternativni ekran) - zato TERM=ansi.
+# infobox is not visible in xterm (alternate screen) - hence TERM=ansi.
 info()  { local t=${TERM:-ansi}; [ "$t" = linux ] || t=ansi; TERM=$t wt --title "$1" --infobox "$2" 8 "$W"; }
 MANUAL="<manual>"; EMPTY="<empty>"
 
-# Unos teksta sa proverom; vraća vrednost ili 1 (Otkaži).
+# Text input with a check; returns the value or 1 (Cancel).
 input_checked() {
     local k=$1 text=$2 v=$3 err
     while :; do
@@ -316,7 +316,7 @@ head_text() {
 }
 
 # ---------------------------------------------------------------------------
-# Dijalozi po tipu
+# Dialogs by type
 # ---------------------------------------------------------------------------
 edit_enum() {
     local k=$1 cur items=() c v d sel
@@ -352,7 +352,7 @@ edit_text() {
     set_pending "$k" "$v"
 }
 
-# DAC za plejer 1 (DAC_CARD) ili 2 (DAC2_CARD).
+# DAC for player 1 (DAC_CARD) or 2 (DAC2_CARD).
 edit_dac() {
     local k=$1 items=() c id name usb sel tag id1 id2
     id1=$(dac_now 1 id); id2=$(dac_now 2 id)
@@ -449,7 +449,7 @@ edit_net() {
     set_pending NET_MODE static; set_pending NET_ADDRESS "$a"; set_pending NET_GATEWAY "$g"; set_pending NET_DNS "$d"
 }
 
-# Particije koje mogu biti disk sa muzikom (nisu na sistemskom disku).
+# Partitions that can be the music disk (not on the system disk).
 music_candidates() {
     local sys=" " m s pk
     for m in / /data /boot/efi "$AUDIOOS_LOWER"; do
@@ -501,8 +501,8 @@ edit_music() {
     set_pending MUSIC_SHARE ""
 }
 
-# Mrežni folder (SMB) umesto diska. Korisnik i lozinka idu u music-share.cred
-# (samo root čita), pored audioos.conf na /data.
+# Network folder (SMB) instead of a disk. The user and password go to music-share.cred
+# (readable by root only), next to audioos.conf on /data.
 edit_share() {
     local s u p cred t; cred="$(dirname "$CONF")/music-share.cred"; t=$(label MUSIC_SHARE)
     s=$(input_checked MUSIC_SHARE "$(M "Network music folder (SMB: Windows, NAS, Samba), e.g." "Mrežni folder sa muzikom (SMB: Windows, NAS, Samba), npr.")\n  //192.168.1.201/Muzika\n  //nas/music/Flac\n$(M "Mounted on" "Montira se na") $(val MUSIC_DIR)." \
@@ -515,14 +515,14 @@ edit_share() {
     else
         rm -f "$cred"
     fi
-    # Pisanje: CD/AudioIn plugin premesta album u biblioteku; server mora da dozvoli pisanje.
+    # Writing: the CD/AudioIn plugin moves an album into the library; the server must allow writing.
     if ask "$t" "$(M "Mount the network folder read-write?\n\nYes = CD and AudioIn plugins can move albums into the library (the server must allow writing for this user or guest).\nNo = read-only (safer).\n\nNow" "Montirati mrežni folder i za pisanje?\n\nDa = CD i AudioIn plugin mogu da premeste album u biblioteku (server mora da dozvoli pisanje ovom korisniku ili guest-u).\nNe = samo za čitanje (bezbednije).\n\nSada"): $(val MUSIC_SHARE_WRITE)"; then
         set_pending MUSIC_SHARE_WRITE yes
     else
         set_pending MUSIC_SHARE_WRITE no
     fi
     set_pending MUSIC_SHARE "$s"
-    # Isti folder, novi korisnik/lozinka: odmah ponovo montiraj.
+    # Same folder, new user/password: mount again at once.
     if [ "$s" = "${CUR[MUSIC_SHARE]}" ] && [ -x "$MUSIC_MOUNT" ]; then
         info "$t" "$(M Remounting "Ponovno montiranje") $s..."
         umount -l "$(val MUSIC_DIR)" 2>/dev/null || true
@@ -539,7 +539,7 @@ edit_musicdir() {
     local v old; old=$(val MUSIC_DIR)
     v=$(input_checked MUSIC_DIR "$(head_text MUSIC_DIR)\n\n$(M Folder: Folder:)" "$old") || return 0
     [ "$v" = "$old" ] && return 0
-    # Disk iz profila (fstab) prelazi u automatski izbor tačno tog diska.
+    # A disk from the profile (fstab) becomes the automatic choice of exactly that disk.
     if [ "$(val MUSIC_AUTO)" != yes ]; then
         local spec; spec=$(fstab_music "$old")
         set_pending MUSIC_AUTO yes; set_pending MUSIC_DEV "$spec"
@@ -563,9 +563,9 @@ edit_key() {
 }
 
 # ---------------------------------------------------------------------------
-# Akcije van audioos.conf (odmah se izvršavaju)
+# Actions outside audioos.conf (run at once)
 # ---------------------------------------------------------------------------
-# Komanda u sistemu i u pravom root-u (read-only root) - izmena važi i posle restarta.
+# A command in the system and in the real root (read-only root) - the change holds after a restart.
 both() {
     if overlay_active; then in_lower "$@" || return 1; fi
     "$@"
@@ -643,7 +643,7 @@ menu_user() {
     done
 }
 
-# LMS biblioteka (mediadirs u server.prefs, na /data).
+# LMS library (mediadirs in server.prefs, on /data).
 lms_dirs_get() {
     awk '/^mediadirs:/ {f = 1; next}
          f && /^[[:space:]]*- / {sub(/^[[:space:]]*- */, ""); gsub(/^['\''"]|['\''"]$/, ""); print; next}
@@ -651,7 +651,7 @@ lms_dirs_get() {
 }
 lms_dirs_set() {
     local tmp; tmp=$(mktemp)
-    # YAML: '...' sa udvojenim ' unutar vrednosti.
+    # YAML: '...' with doubled ' inside the value.
     DIRS=$1 Q="'" awk 'BEGIN {q = ENVIRON["Q"]; n = split(ENVIRON["DIRS"], d, "|")}
         /^mediadirs:/ {print; for (i = 1; i <= n; i++) if (d[i] != "") { gsub(q, q q, d[i]); print "- " q d[i] q }
                        f = 1; w = 1; next}
@@ -696,7 +696,7 @@ edit_smb() {
     msg "Samba" "$(M "smb.conf saved and applied." "smb.conf sačuvan i primenjen.")"
 }
 
-# Zamena putanje u Samba deljenjima i LMS biblioteci (posle promene foldera).
+# Replacing the path in Samba shares and the LMS library (after a folder change).
 replace_path() {
     local old=$1 new=$2 what=$3 found="" tmp
     grep -q "path = $old\(/\|$\)" "$SMB_CONF" 2>/dev/null && found+="\n  - $(M "Samba shares" "Samba deljenja")"
@@ -725,7 +725,7 @@ replace_path() {
     fi
 }
 
-# SR11 bridge: stanje i odmah primeni (npr. kad je SR11 tek pronađen u mreži).
+# SR11 bridge: state and apply at once (e.g. when the SR11 was just found on the network).
 sr11_now() {
     local t="SR11 UPnP bridge" st out
     st=$(/usr/local/sbin/audioos-sr11-bridge status 2>&1)
@@ -748,7 +748,7 @@ show_status() {
 }
 
 # ---------------------------------------------------------------------------
-# Primena
+# Applying
 # ---------------------------------------------------------------------------
 pending_count() {
     local k n=0
@@ -770,7 +770,7 @@ apply_changes() {
     ask "$t" "$(M "Write and apply the changes?" "Upisati i primeniti izmene?")\n\n$(pending_text)" "$(M Apply Primeni)" "$(M Back Nazad)" || return 0
     save_pending
     info "$t" "$(M "Applying settings (audioos-apply)..." "Primenjujem podešavanja (audioos-apply)...")"
-    # Na ekranu samo rezultat (stdout); log poruke (stderr) samo ako primena ne uspe.
+    # Only the result on screen (stdout); log messages (stderr) only if applying fails.
     local errf; errf=$(mktemp)
     out=$(UI_LANG=$(val UI_LANG) "$APPLY" 2>"$errf"); rc=$?
     [ $rc -ne 0 ] && out+=$'\n'$(cat "$errf")
@@ -794,7 +794,7 @@ apply_changes() {
 }
 
 # ---------------------------------------------------------------------------
-# Meniji
+# Menus
 # ---------------------------------------------------------------------------
 menu_section() {
     local s=$1 k items=() sel last="" lw=24 extra
@@ -863,7 +863,7 @@ menu_main() {
 }
 
 # ---------------------------------------------------------------------------
-# Komandna linija
+# Command line
 # ---------------------------------------------------------------------------
 usage() { sed -n '2,14s/^# \{0,1\}//p' "$0"; }
 

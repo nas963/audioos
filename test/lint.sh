@@ -1,5 +1,5 @@
 #!/bin/bash
-# Audio$OS - provera sintakse skripti (i shellcheck ako je instaliran).
+# Audio$OS - syntax check of the scripts (and shellcheck if it is installed).
 cd "$(dirname "$0")/.." || exit 1
 rc=0
 files=(rootfs/usr/local/sbin/* tools/*.sh profiles/*/rootfs/usr/local/lib/audioos/*.sh rootfs/usr/local/lib/audioos/common.sh scripts/*.sh test/*.sh build/*.sh

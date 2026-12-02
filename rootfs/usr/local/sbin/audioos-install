@@ -1,14 +1,14 @@
 #!/bin/bash
-# Audio$OS - instaler (pokrece se sa ISO-a, na tty1).
+# Audio$OS - installer (runs from the ISO, on tty1).
 #
-# Raspored diska: EFI 512 MB | root 16 GB (samo za citanje) | data (ostatak)
+# Disk layout: EFI 512 MB | root 16 GB (read-only) | data (the rest)
 #
-# Automatska instalacija: fajl install.conf na disku sa labelom AUDIOOS-CFG ili
-# na ISO-u (/audioos/install.conf). Promenljive:
+# Automatic install: an install.conf file on a disk labeled AUDIOOS-CFG or
+# on the ISO (/audioos/install.conf). Variables:
 #   PROFILE=n100-ns  DISK=/dev/nvme0n1  AUTO=yes  POWEROFF=yes
 #   SSH_KEY="ssh-ed25519 ..."  PASSWORD=...  SERIAL_CONSOLE=yes  UI_LANG=en|sr
-# Javni SSH kljuc se uzima i iz /audioos/authorized_keys na ISO-u.
-# Poruke: engleski ili srpski (bez kvacica - konzola), izbor na pocetku.
+# A public SSH key is also taken from /audioos/authorized_keys on the ISO.
+# Messages: English or Serbian (without diacritics - console), chosen at the start.
 set -uo pipefail
 
 SHARE=/usr/local/share/audioos
@@ -16,7 +16,7 @@ MEDIUM=/run/live/medium
 SQUASH=$MEDIUM/live/filesystem.squashfs
 T=/mnt/target
 ROOT_SIZE=16G
-MAX_DISK_BYTES=$((2 * 1000 ** 4))   # diskovi veci od 2 TB se ne nude (muzika)
+MAX_DISK_BYTES=$((2 * 1000 ** 4))   # disks larger than 2 TB are not offered (music)
 
 UI_LANG=""; PROFILE=""; DISK=""; AUTO=no; POWEROFF=no; SSH_KEY=""; PASSWORD=""; SERIAL_CONSOLE=no
 
@@ -58,12 +58,12 @@ load_seed() {
 
 load_seed
 if [ "$AUTO" = yes ]; then
-    # Izlaz i na serijsku konzolu (pracenje instalacije u VM-u).
+    # Output to the serial console too (following the install in a VM).
     exec > >(tee -a /dev/console) 2>&1
 fi
 
 clear 2>/dev/null
-# Jezik instalera i instaliranog sistema (UI_LANG iz install.conf ili izbor).
+# Language of the installer and of the installed system (UI_LANG from install.conf, or chosen).
 if [ -z "$UI_LANG" ] && [ "$AUTO" != yes ]; then
     echo
     echo "  Language / Jezik:"
@@ -81,7 +81,7 @@ echo " $(M Version Verzija): $(cat $SHARE/version 2>/dev/null)   CPU: $(nproc) $
 [ -f "$SQUASH" ] || fail "$(M "missing" "nema") $SQUASH ($(M "the installer must run from the ISO" "instaler mora da se pokrene sa ISO-a"))"
 
 # --- Profil ---
-# Test profili (vm-*) se ne nude u interaktivnom izboru.
+# Test profiles (vm-*) are not offered in the interactive choice.
 PROFILES=()
 for p in "$SHARE"/profiles/*/; do p=$(basename "$p"); [[ $p == vm-* ]] || PROFILES+=("$p"); done
 ascii() { sed 's/š/s/g;s/Š/S/g;s/č/c/g;s/Č/C/g;s/ć/c/g;s/Ć/C/g;s/ž/z/g;s/Ž/Z/g;s/đ/dj/g;s/Đ/Dj/g'; }
@@ -105,8 +105,8 @@ echo "  $(M profile profil): $PROFILE"
 
 # --- Disk ---
 live_disk=$(lsblk -no PKNAME "$(findmnt -no SOURCE $MEDIUM 2>/dev/null)" 2>/dev/null | head -1)
-# Redosled: unutrasnji diskovi bez podataka, unutrasnji sa podacima, pa USB (na NUC-u
-# je USB disk obicno disk sa muzikom) - da podrazumevani izbor [1] bude pravi.
+# Order: internal disks without data, internal disks with data, then USB (on a NUC
+# the USB disk is usually the music disk) - so the default choice [1] is the right one.
 candidates() {
     lsblk -dbpno NAME,SIZE,TYPE,TRAN | while read -r name size type tran; do
         [ "$type" = disk ] || continue
@@ -177,7 +177,7 @@ sgdisk -n1:0:+512M -t1:ef00 -c1:AUDIOOS-EFI \
        -n4:0:+1M -t4:ef02 -c4:audioos-bios \
        -n3:0:0 -t3:8300 -c3:audioos-data "$DISK" >/dev/null || fail "sgdisk"
 partprobe "$DISK" 2>/dev/null; udevadm settle
-# Particija po imenu (GPT label); 4 = BIOS boot (GRUB za BIOS/legacy, npr. VMware).
+# Partition by name (GPT label); 4 = BIOS boot (GRUB for BIOS/legacy, e.g. VMware).
 part() { lsblk -lnpo NAME,PARTLABEL "$DISK" | awk -v l="$1" '$2 == l {print $1; exit}'; }
 P_EFI=$(part AUDIOOS-EFI); P_ROOT=$(part audioos-root); P_DATA=$(part audioos-data)
 [ -n "$P_EFI" ] && [ -n "$P_ROOT" ] && [ -n "$P_DATA" ] && [ -n "$(part audioos-bios)" ] \
@@ -214,7 +214,7 @@ rm -f $T/etc/machine-id $T/var/lib/dbus/machine-id; in_t systemd-machine-id-setu
 env_args=()
 [ "$PROFILE" != generic ] && env_args+=(AUDIOOS_PROFILE="$PROFILE")
 [ -n "$SSH_KEY" ] && env_args+=(AUDIOOS_SSH_KEY="$SSH_KEY")
-# Bez lozinke i bez SSH kljuca: podrazumevana lozinka "audio" (setup upozorava dok se ne promeni).
+# No password and no SSH key: the default password "audio" (setup warns until it is changed).
 if [ -z "$PASSWORD" ] && [ -z "$SSH_KEY" ]; then
     PASSWORD=audio
     env_args+=(AUDIOOS_DEFAULT_PASSWORD=yes); DEFPW=yes
@@ -224,14 +224,14 @@ env_args+=(AUDIOOS_UI_LANG="$UI_LANG")
 env_args+=(AUDIOOS_TARGET_CPUS="$(nproc --all)")
 in_t "${env_args[@]}" $SHARE/scripts/configure.sh || fail "configure.sh"
 
-# Trajni podaci na /data + bind mount-ovi
+# Persistent data on /data + bind mounts
 while read -r sub path; do
     [ -n "$sub" ] || continue
     mkdir -p "$T/data/$sub" "$T$path"
     cp -a "$T$path/." "$T/data/$sub/"
     echo "/data/$sub  $path  none  bind,nofail,x-systemd.requires-mounts-for=/data  0 0" >> $T/etc/fstab
 done < $T/etc/audioos/persist.list
-# Vlasnistvo/prava osnovnih foldera preneta sa originala
+# Ownership/permissions of the base folders carried over from the originals
 while read -r sub path; do
     [ -n "$sub" ] && chown --reference="$T$path" "$T/data/$sub" && chmod --reference="$T$path" "$T/data/$sub"
 done < $T/etc/audioos/persist.list
@@ -254,10 +254,10 @@ if ! in_t grub-install --target=x86_64-efi --efi-directory=/boot/efi --bootloade
 in_t efibootmgr 2>/dev/null | grep -qi audioos && echo "  $(M "UEFI entry 'audioos' written" "UEFI unos 'audioos' upisan")" \
     || echo "  $(M "UEFI entry not written - using the fallback path" "UEFI unos nije upisan - koristi se rezervna putanja") \\EFI\\BOOT\\BOOTX64.EFI"
 [ -f $T/boot/efi/EFI/audioos/grubx64.efi ] || fail "grub-install"
-# Rezervna kopija na standardnoj putanji (ploce koje zaborave NVRAM unos)
+# Fallback copy on the standard path (boards that forget the NVRAM entry)
 in_t grub-install --target=x86_64-efi --efi-directory=/boot/efi --removable --no-nvram >/dev/null 2>&1
-# BIOS (legacy) boot: GRUB i u MBR (BIOS boot particija). Disk se butuje u oba
-# rezima - npr. VMware VM sa BIOS firmware-om.
+# BIOS (legacy) boot: GRUB in the MBR too (BIOS boot partition). The disk boots in both
+# modes - e.g. a VMware VM with BIOS firmware.
 in_t grub-install --target=i386-pc "$DISK" >/dev/null 2>&1 \
     && echo "  $(M "GRUB for BIOS (legacy) written" "GRUB za BIOS (legacy) upisan")" || echo "  $(M "GRUB for BIOS not written - the disk boots in UEFI mode only" "GRUB za BIOS nije upisan - disk se butuje samo u UEFI rezimu")"
 [ -d /sys/firmware/efi ] || echo "  $(M "The installer runs in BIOS (legacy) mode" "Instaler je pokrenut u BIOS (legacy) rezimu")"

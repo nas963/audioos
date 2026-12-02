@@ -1,22 +1,22 @@
 #!/bin/bash
-# Audio$OS - kopira sistemski deo plugina VUMeter (servis vumeterd: VU nivoi iz squeezelite-a, talasi
-# strimova) u vendor/vumeter, odakle ga provision.sh ugrađuje u ISO. Sam plugin se ne kopira: ugrađuje se iz njegovog LMS repozitorijuma
-# (LMS_PLUGINS + LMS_EXTRA_REPOS), pa ga LMS posle sam ažurira. Uzima se poslednji tag (vX.Y.Z)
-# ako postoji, inače HEAD.
+# Audio$OS - copies the system part of the VUMeter plugin (the vumeterd service: VU levels from squeezelite, waveforms
+# of streams) to vendor/vumeter, from where provision.sh builds it into the ISO. The plugin itself is not copied: it is built in from its LMS repository
+# (LMS_PLUGINS + LMS_EXTRA_REPOS), so LMS then updates it itself. The latest tag (vX.Y.Z) is taken
+# if there is one, otherwise HEAD.
 #
-#   bash tools/vendor-vumeter.sh [putanja do repozitorijuma] [tag ili commit]
+#   bash tools/vendor-vumeter.sh [path to the repository] [tag or commit]
 #
-# Podrazumevano: ../Roon/VUMeter-plugin pored ovog repozitorijuma.
+# Default: ../Roon/VUMeter-plugin next to this repository.
 set -euo pipefail
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 SRC=${1:-$REPO/../Roon/VUMeter-plugin}
-git -C "$SRC" fetch -q --tags 2>/dev/null || true    # tagove pravi gh release na GitHub-u
+git -C "$SRC" fetch -q --tags 2>/dev/null || true    # the tags are made by gh release on GitHub
 REV=${2:-$(git -C "$SRC" describe --tags --abbrev=0 2>/dev/null || echo HEAD)}
 DST=$REPO/vendor/vumeter
 
-git -C "$SRC" rev-parse --verify "$REV^{commit}" >/dev/null || { echo "nema commita $REV u $SRC"; exit 1; }
+git -C "$SRC" rev-parse --verify "$REV^{commit}" >/dev/null || { echo "no commit $REV in $SRC"; exit 1; }
 if [ "$REV" = HEAD ] && [ -n "$(git -C "$SRC" status --porcelain -- system)" ]; then
-    echo "UPOZORENJE: $SRC ima necommitovane izmene u system - one NISU uključene"
+    echo "WARNING: $SRC has uncommitted changes in system - they are NOT included"
 fi
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 git -C "$SRC" archive "$REV" system LICENSE src/VUMeter/install.xml | tar -x -C "$tmp"
@@ -31,5 +31,5 @@ mv "$tmp/LICENSE" "$DST/LICENSE"
     echo "subject=$(git -C "$SRC" log -1 --format=%s "$REV")"
     echo "plugin_version=$VER"
 } > "$DST/VERSION"
-echo "VUMeter (sistemski deo) -> $DST"
+echo "VUMeter (system part) -> $DST"
 cat "$DST/VERSION"

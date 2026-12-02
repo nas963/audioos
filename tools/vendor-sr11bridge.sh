@@ -1,12 +1,12 @@
 #!/bin/bash
-# Audio$OS - kopira izmenjeni UPnP/DLNA bridge za FiiO SR11 (squeeze2upnp + sr11_bridge.patch)
-# u vendor/sr11bridge, odakle ga provision.sh ugrađuje u ISO (/usr/local/share/audioos/sr11bridge).
-# Na sistemu ga postavlja audioos-sr11-bridge (SR11_BRIDGE=on), samo uz UPnPBridge plugin iste
-# verzije na kojoj je bridge izgrađen.
+# Audio$OS - copies the modified UPnP/DLNA bridge for the FiiO SR11 (squeeze2upnp + sr11_bridge.patch)
+# to vendor/sr11bridge, from where provision.sh builds it into the ISO (/usr/local/share/audioos/sr11bridge).
+# On the system it is put in place by audioos-sr11-bridge (SR11_BRIDGE=on), only with the UPnPBridge plugin of the
+# version the bridge was built for.
 #
-#   bash tools/vendor-sr11bridge.sh [folder sa bridge-om]
+#   bash tools/vendor-sr11bridge.sh [folder with the bridge]
 #
-# Podrazumevano: ../Roon/sr11-bridge pored ovog repozitorijuma.
+# Default: ../Roon/sr11-bridge next to this repository.
 set -euo pipefail
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 SRC=${1:-$REPO/../Roon/sr11-bridge}
@@ -14,12 +14,12 @@ DST=$REPO/vendor/sr11bridge
 BIN=squeeze2upnp-linux-x86_64-static
 
 for f in "$BIN" SHA256SUMS sr11_xml.py UPSTREAM_COMMIT sr11_bridge.patch README.md; do
-    [ -f "$SRC/$f" ] || { echo "nema $SRC/$f"; exit 1; }
+    [ -f "$SRC/$f" ] || { echo "missing $SRC/$f"; exit 1; }
 done
-(cd "$SRC" && sha256sum -c --status SHA256SUMS) || { echo "SHA256 provera nije uspela u $SRC"; exit 1; }
-# Verzija plugina na kojoj je bridge izgrađen (README: "... (v3.4.10)").
+(cd "$SRC" && sha256sum -c --status SHA256SUMS) || { echo "SHA256 check failed in $SRC"; exit 1; }
+# The plugin version the bridge was built for (README: "... (v3.4.10)").
 UPNP_VER=$(grep -oE '\(v[0-9]+(\.[0-9]+)+\)' "$SRC/README.md" | head -1 | tr -d '()v')
-[ -n "$UPNP_VER" ] || { echo "ne mogu da pročitam verziju plugina iz $SRC/README.md"; exit 1; }
+[ -n "$UPNP_VER" ] || { echo "cannot read the plugin version from $SRC/README.md"; exit 1; }
 
 rm -rf "$DST"; mkdir -p "$DST"
 cp "$SRC/$BIN" "$SRC/SHA256SUMS" "$SRC/sr11_xml.py" "$SRC/UPSTREAM_COMMIT" "$SRC/sr11_bridge.patch" "$SRC/README.md" "$DST/"

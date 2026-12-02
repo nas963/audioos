@@ -1,7 +1,7 @@
 #!/bin/bash
-# Audio$OS - pregled stanja.
-#   audioos-status             pregled
-#   audioos-status --latency   + merenje latencije (cyclictest, 60 s, treba sudo)
+# Audio$OS - status overview.
+#   audioos-status             overview
+#   audioos-status --latency   + latency measurement (cyclictest, 60 s, needs sudo)
 set -u
 . /usr/local/lib/audioos/common.sh
 audioos_load_config
@@ -27,7 +27,7 @@ row "/data" "$(findmnt -no SOURCE /data 2>/dev/null || M "not mounted" "nije mon
 row "$(M Version Verzija)" "$(cat /usr/local/share/audioos/version 2>/dev/null) ($(M profile profil) $(cat /etc/audioos/profile 2>/dev/null))"
 row "Uptime" "$(uptime -p)"
 
-# PCI adresa USB kontrolera iz sysfs putanje uređaja (prazno ako nije na USB-u).
+# PCI address of the USB controller from the device's sysfs path (empty if it is not on USB).
 pci_ctrl() {
     local p
     p=$(readlink -f "$1" 2>/dev/null)
@@ -36,9 +36,9 @@ pci_ctrl() {
         | grep -E '^[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-9a-f]$' | tail -1
 }
 
-# usb_shared <PCI kontroler DAC-a>: USB diskovi i CD čitači na istom kontroleru kao DAC.
-# Ripovanje ili čitanje sa diska na istom kontroleru deli propusni opseg sa DAC-om
-# (naročito na USB 2.0, npr. Mac mini 2011) i može da izazove prekide zvuka.
+# usb_shared <PCI controller of the DAC>: USB disks and CD drives on the same controller as the DAC.
+# Ripping or reading from a disk on the same controller shares the bandwidth with the DAC
+# (above all on USB 2.0, e.g. Mac mini 2011) and can cause dropouts.
 usb_shared() {
     local ctrl=$1 d c list="" n=0
     [ -n "$ctrl" ] || return
@@ -61,7 +61,7 @@ usb_shared() {
     fi
 }
 
-# DAC i plejer: show_dac <broj> <dac.env> <servis>
+# DAC and player: show_dac <number> <dac.env> <service>
 show_dac() {
     local p=$1 env=$2 s=$3 pid st
     echo

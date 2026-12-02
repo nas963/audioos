@@ -1,19 +1,19 @@
 #!/bin/sh
 # Audio$OS - read-only root.
-# Pravi root (NVMe) se montira samo za čitanje, a preko njega ide overlay u RAM-u:
-# sistem radi normalno, ali se ništa ne upisuje na disk. Posle restarta je sve kao
-# pre. Trajni podaci su na /data (bind mount-ovi iz /etc/fstab).
+# The real root (NVMe) is mounted read-only, with an overlay in RAM on top of it:
+# the system works normally, but nothing is written to the disk. After a restart everything is as
+# before. Persistent data is on /data (bind mounts from /etc/fstab).
 #
-#   audioos.overlay=1   uključeno (podrazumevano u Audio$OS kernel parametrima)
-#   audioos.overlay=0   isključeno: root radi normalno (održavanje)
+#   audioos.overlay=1   on (the default in the Audio$OS kernel parameters)
+#   audioos.overlay=0   off: root works normally (maintenance)
 #
-# Na sistemu:  /media/root-ro = pravi root (ro),  /media/root-rw = RAM sloj
+# On the system:  /media/root-ro = the real root (ro),  /media/root-rw = the RAM layer
 PREREQ=""
 prereqs() { echo "$PREREQ"; }
 case "$1" in prereqs) prereqs; exit 0 ;; esac
 
 . /scripts/functions
-# shellcheck disable=SC2154  # rootmnt dolazi iz initramfs-tools okruženja
+# shellcheck disable=SC2154  # rootmnt comes from the initramfs-tools environment
 rootmnt=${rootmnt}
 
 for arg in $(cat /proc/cmdline); do

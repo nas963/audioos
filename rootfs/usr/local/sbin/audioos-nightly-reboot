@@ -1,5 +1,5 @@
 #!/bin/bash
-# Audio$OS - noćni restart; čeka (do 3 h) dok bilo koji plejer svira.
+# Audio$OS - nightly restart; waits (up to 3 h) while any player is playing.
 set -u
 . /usr/local/lib/audioos/common.sh
 

@@ -1,10 +1,10 @@
 #!/bin/bash
-# Audio$OS - ažuriranje.
-#   audioos-update            sistem + LMS
-#   audioos-update system     Debian paketi (kernel ostaje zaključan)
-#   audioos-update lms        Lyrion Music Server (LMS_CHANNEL / LMS_VERSION iz konfiguracije)
-#   audioos-update kernel     svesno ažuriranje kernela (otključa, ažurira, zaključa)
-#   audioos-update --check    samo prikaži šta bi se ažuriralo
+# Audio$OS - updates.
+#   audioos-update            system + LMS
+#   audioos-update system     Debian packages (the kernel stays held)
+#   audioos-update lms        Lyrion Music Server (LMS_CHANNEL / LMS_VERSION from the configuration)
+#   audioos-update kernel     a deliberate kernel update (unhold, update, hold)
+#   audioos-update --check    only show what would be updated
 set -euo pipefail
 . /usr/local/lib/audioos/common.sh
 audioos_load_config
@@ -21,7 +21,7 @@ done
 [ "$CHECK" = yes ] || need_root
 export DEBIAN_FRONTEND=noninteractive
 
-# URL .deb paketa za LMS sa lyrion.org.
+# URL of the LMS .deb package from lyrion.org.
 lms_url() {
     if [ -n "${LMS_URL:-}" ]; then echo "$LMS_URL"; return; fi
     local page urls
@@ -79,7 +79,7 @@ update_kernel() {
     echo "$(M "Kernel updated; the new kernel is used after reboot." "Kernel ažuriran; novi kernel se koristi posle restarta.")"
 }
 
-# Read-only root: ažuriranje ide u pravi root, aktivno posle restarta.
+# Read-only root: the update goes into the real root, active after a restart.
 if [ "$CHECK" = no ] && overlay_active; then
     in_lower /usr/local/sbin/audioos-update "$@"
     echo

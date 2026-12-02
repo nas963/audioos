@@ -1,11 +1,11 @@
 #!/bin/bash
-# Audio$OS - trajne izmene sistema dok je root samo za čitanje.
+# Audio$OS - persistent system changes while the root is read-only.
 #
-#   sudo audioos-rw                 shell u pravom root-u (npr. nano /etc/samba/smb.conf)
-#   sudo audioos-rw <komanda...>    izvrši jednu komandu u pravom root-u
+#   sudo audioos-rw                 shell in the real root (e.g. nano /etc/samba/smb.conf)
+#   sudo audioos-rw <command...>    run one command in the real root
 #
-# Izmene važe posle restarta. Trajni podaci (/etc/audioos, LMS, /home, plejliste)
-# su ionako na /data i ne trebaju ovo.
+# Changes hold after a restart. Persistent data (/etc/audioos, LMS, /home, playlists)
+# is on /data anyway and does not need this.
 set -euo pipefail
 . /usr/local/lib/audioos/common.sh
 need_root

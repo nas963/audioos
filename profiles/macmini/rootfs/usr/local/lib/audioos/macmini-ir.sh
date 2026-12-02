@@ -1,9 +1,9 @@
 #!/bin/bash
-# Audio$OS - Mac mini 2011-2014: Apple Remote preko ugrađenog IR prijemnika (MACMINI_IR).
-#   off       prijemnik se isključuje (USB uređaj "authorized=0": bez prekida i drajvera)
-#   1 | 2     daljinski upravlja lokalnim plejerom 1 ili 2
-#   auto      plejer koji svira, inače plejer 1
-# Tastere čita macmini-ir.py (drajver hid-appleir) i šalje ih LMS-u. Mac mini 2018 nema IR.
+# Audio$OS - Mac mini 2011-2014: Apple Remote through the built-in IR receiver (MACMINI_IR).
+#   off       the receiver is turned off (USB device "authorized=0": no interrupts, no driver)
+#   1 | 2     the remote controls local player 1 or 2
+#   auto      the player that is playing, otherwise player 1
+# The keys are read by macmini-ir.py (driver hid-appleir) and sent to LMS. Mac mini 2018 has no IR.
 set -u
 . /usr/local/lib/audioos/common.sh
 audioos_load_config
@@ -14,7 +14,7 @@ case "$model" in Macmini5,*|Macmini6,*|Macmini7,*) ;; *) exit 0 ;; esac
 mode=${MACMINI_IR:-off}
 case "$mode" in off|1|2|auto) ;; *) log "MACMINI_IR=$mode: $(M "unknown value, using off" "nepoznata vrednost, koristi se off")"; mode=off ;; esac
 
-# IR prijemnik: USB 05ac:8240-8243 ili 05ac:1440 (na unutrašnjem USB 2.0 kontroleru).
+# IR receiver: USB 05ac:8240-8243 or 05ac:1440 (on the internal USB 2.0 controller).
 ir_authorize() {
     local d
     for d in /sys/bus/usb/devices/*; do

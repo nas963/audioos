@@ -1,8 +1,8 @@
 #!/bin/bash
-# Audio$OS - pokreće squeezelite sa argumentima iz audioos-dac-detect.
-#   audioos-squeezelite-run      plejer 1 (squeezelite.args)
-#   audioos-squeezelite-run 2    plejer 2, drugi DAC (squeezelite2.args)
-# Jezgro određuje audio.slice (izolovano jezgro), prioritet -p iz konfiguracije.
+# Audio$OS - starts squeezelite with the arguments from audioos-dac-detect.
+#   audioos-squeezelite-run      player 1 (squeezelite.args)
+#   audioos-squeezelite-run 2    player 2, second DAC (squeezelite2.args)
+# The core is set by audio.slice (the isolated core), the -p priority by the configuration.
 set -u
 sfx=${1:-}; [ "$sfx" = 1 ] && sfx=""
 args_file=/run/audioos/squeezelite$sfx.args

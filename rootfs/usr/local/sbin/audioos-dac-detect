@@ -1,9 +1,9 @@
 #!/bin/bash
-# Audio$OS - pronalazi USB DAC-ove, čita šta podržavaju i generiše argumente za squeezelite.
-# Pokreće se pri bootu (iz audioos-detect) i iz udev-a kad se DAC uključi ili isključi.
-#   Plejer 1: DAC_CARD  (auto = prva USB zvučna kartica)  -> dac.env,  squeezelite.args
-#   Plejer 2: DAC2_CARD (off | auto = druga USB kartica)  -> dac2.env, squeezelite2.args
-# Kartica zadata imenom (ALSA id) ima prednost; "auto" bira među ostalim USB karticama.
+# Audio$OS - finds the USB DACs, reads what they support and generates the squeezelite arguments.
+# Runs at boot (from audioos-detect) and from udev when a DAC is plugged in or out.
+#   Player 1: DAC_CARD  (auto = the first USB sound card)  -> dac.env,  squeezelite.args
+#   Player 2: DAC2_CARD (off | auto = the second USB card)  -> dac2.env, squeezelite2.args
+# A card given by name (ALSA id) comes first; "auto" picks among the other USB cards.
 set -u
 . /usr/local/lib/audioos/common.sh
 audioos_load_config
@@ -11,7 +11,7 @@ mkdir -p "$AUDIOOS_RUN"
 
 is_usb_card() { readlink -f "/sys/class/sound/card$1/device" 2>/dev/null | grep -q '/usb[0-9]'; }
 
-# find_card <auto|ALSA id> <kartica koja se preskače>
+# find_card <auto|ALSA id> <card that is skipped>
 find_card() {
     local want=$1 skip=$2 c id
     for c in /proc/asound/card[0-9]*; do
@@ -27,14 +27,14 @@ find_card() {
     done
 }
 
-# PCI uređaj (USB kontroler) na koji je kartica prikačena.
+# PCI device (USB controller) the card is attached to.
 usb_controller() {
     readlink -f "/sys/class/sound/card$1/device" | tr '/' '\n' \
         | grep -E '^[0-9a-f]{4}:[0-9a-f]{2}:[0-9a-f]{2}\.[0-9a-f]$' | tail -1
 }
 
-# Bafer squeezelite-a (-b, KB) ograničen na 50% RAM-a, podeljeno na aktivne plejere
-# (squeezelite zaključava bafer u RAM-u; dva plejera sa 1.5 GB ne staju u mali RAM).
+# squeezelite buffer (-b, KB) limited to 50% of RAM, split among the active players
+# (squeezelite locks the buffer in RAM; two players with 1.5 GB do not fit in a small RAM).
 buffer_for() {
     local s=${SQ_BUFFER%%:*} o=${SQ_BUFFER##*:} mem budget tot
     mem=$(awk '/^MemTotal:/ {print $2}' /proc/meminfo)
@@ -47,7 +47,7 @@ buffer_for() {
     echo "$s:$o"
 }
 
-# detect <broj plejera> <kartica> <ime plejera> <DSD režim> <frekvencije> <max frekvencija>
+# detect <player number> <card> <player name> <DSD mode> <rates> <max rate>
 detect() {
     local p=$1 card=$2 pname=$3 dsdm=$4 sqr=$5 sqmax=$6
     local sfx="" svc=audioos-squeezelite.service
@@ -66,7 +66,7 @@ detect() {
         name=$(cat "/sys/class/sound/card$card/device/../product" 2>/dev/null \
                || sed -n 's/^ *[0-9]* \[[^]]*\]: //p' /proc/asound/cards | sed -n "$((card + 1))p")
         stream="/proc/asound/card$card/stream0"
-        # Samo Playback sekcija.
+        # Playback section only.
         pb=$(awk '/^Playback:/ {p=1; next} /^Capture:/ {p=0} p' "$stream" 2>/dev/null)
         formats=$(echo "$pb" | awk -F': ' '/Format:/ {print $2}' | sort -u | tr '\n' ' ')
         rates_raw=$(echo "$pb" | awk -F': ' '/Rates:/ {print $2}')
@@ -80,7 +80,7 @@ detect() {
         fi
         [ -n "$sqmax" ] && [ "${max:-0}" -gt "$sqmax" ] && max=$sqmax
 
-        # DSD: native format iz kernela ili DoP preko PCM-a.
+        # DSD: native format from the kernel, or DoP over PCM.
         native=""
         for f in DSD_U32_BE DSD_U32_LE DSD_U16_BE DSD_U16_LE DSD_U8; do
             case " $formats " in *" $f "*) native=$f; break ;; esac
@@ -130,16 +130,16 @@ detect() {
               -o "hw:CARD=$id,DEV=0" -a "$SQ_ALSA" -b "$(buffer_for)" -p "$SQ_RT_PRIO"
               -r "$sq_rates")
         [ -n "$dsd_arg" ] && args+=(-D "$dsd_arg")
-        # DSD isključen i frekvencije ispod 352,8 kHz: squeezelite ne sme da prima DSD, jer ga
-        # sam pretvara u PCM na 352,8 kHz i više, bez obzira na -r. Bez DSD kodeka LMS šalje
-        # PCM u granicama -r (DSDPlayer).
+        # DSD off and rates below 352.8 kHz: squeezelite must not accept DSD, because it
+        # turns it into PCM at 352.8 kHz and above on its own, whatever -r says. Without the DSD codec LMS sends
+        # PCM within the -r limits (DSDPlayer).
         sq_max=$(echo "$sq_rates" | grep -oE '[0-9]+' | sort -n | tail -1)
         case " $SQ_EXTRA " in
             *" -e "*) ;;
             *) [ -z "$dsd_arg" ] && [ "${sq_max:-352800}" -lt 352800 ] && args+=(-e dsd) ;;
         esac
         [ "$UPSAMPLE" != off ] && args+=(-R "$UPSAMPLE")
-        # VU metar (VU_METER): squeezelite kopira izlaz u deljenu memoriju, servis vumeterd je čita
+        # VU meter (VU_METER): squeezelite copies its output to shared memory, the vumeterd service reads it
         case " $SQ_EXTRA " in *" -v "*) ;; *) [ "${VU_METER:-on}" = on ] && args+=(-v) ;; esac
         # shellcheck disable=SC2206
         [ -n "$SQ_EXTRA" ] && args+=($SQ_EXTRA)
@@ -148,7 +148,7 @@ detect() {
         log "DAC $p: $name ($id), $(M formats formati): $formats, max $max Hz, DSD: $dsd_mode ($dsd_max)"
     fi
 
-    # Restartuj plejer samo ako su se argumenti promenili.
+    # Restart the player only if the arguments changed.
     if ! cmp -s "$new" "$cur"; then
         mv "$new" "$cur"
         if [ -s "$cur" ]; then
@@ -163,7 +163,7 @@ detect() {
     fi
 }
 
-# Izbor kartica: prvo one zadate imenom, pa "auto" među preostalim.
+# Choice of cards: first the ones given by name, then "auto" among the rest.
 c1=""; c2=""
 [ "$DAC_CARD" != auto ] && c1=$(find_card "$DAC_CARD" "")
 case "$DAC2_CARD" in
@@ -181,11 +181,11 @@ CHANGED=no
 detect 1 "$c1" "$PLAYER_NAME" "$DSD_MODE" "$SQ_RATES" "$SQ_MAX_RATE"
 detect 2 "$c2" "$PLAYER2_NAME" "$DSD2_MODE" "$SQ2_RATES" "$SQ2_MAX_RATE"
 
-# Novi plejer u LMS-u: fiksna jačina 100% (bit-perfect).
+# New player in LMS: fixed volume 100% (bit-perfect).
 if [ "$CHANGED" = yes ] && systemctl is-active --quiet "$LMS_SERVICE"; then
     systemctl --no-block restart audioos-lms-init.service
 fi
 
-# IRQ USB kontrolera DAC-ova na izolovano jezgro.
+# IRQ of the DACs' USB controller to the isolated core.
 /usr/local/sbin/audioos-tune irq || true
 exit 0

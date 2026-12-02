@@ -1,4 +1,4 @@
-# Audio$OS - zajedničke funkcije za audioos-* alate (source, ne izvršava se).
+# Audio$OS - shared functions for the audioos-* tools (sourced, not executed).
 # shellcheck shell=bash
 
 AUDIOOS_NAME='Audio$OS'
@@ -8,8 +8,8 @@ AUDIOOS_RUN=/run/audioos
 LMS_URL_BASE=http://127.0.0.1:9000
 LMS_SERVICE=lyrionmusicserver.service
 
-# Jezik poruka: UI_LANG=en|sr (audioos.conf). M "English" "Srpski" bira tekst;
-# L "English|Srpski" isto, za tekstove sa oba jezika u jednom stringu.
+# Message language: UI_LANG=en|sr (audioos.conf). M "English" "Srpski" picks the text;
+# L "English|Srpski" does the same, for texts with both languages in one string.
 UI_LANG=${UI_LANG:-$(sed -n -E "s/^UI_LANG=['\"]?([a-z]+).*/\1/p" "$AUDIOOS_CONF" 2>/dev/null | tail -1)}
 M() { if [ "${UI_LANG:-en}" = sr ]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
 L() { if [ "${UI_LANG:-en}" = sr ]; then printf '%s' "${1#*|}"; else printf '%s' "${1%%|*}"; fi; }
@@ -28,11 +28,11 @@ audioos_load_config() {
     return 0
 }
 
-# Broj jezgara i izbor izolovanog jezgra.
-# AUDIOOS_TARGET_CPUS: pri pravljenju image-a za drugu mašinu (build host != cilj).
+# Number of cores and choice of the isolated core.
+# AUDIOOS_TARGET_CPUS: when building an image for another machine (build host != target).
 cpu_count() { echo "${AUDIOOS_TARGET_CPUS:-$(nproc --all)}"; }
 
-# AUDIOOS_SYSFS: zamena za /sys u testovima topologije (test/topology-test.sh).
+# AUDIOOS_SYSFS: stands in for /sys in the topology tests (test/topology-test.sh).
 AUDIOOS_SYSFS=${AUDIOOS_SYSFS:-/sys}
 
 # "0-2,5" -> "0 1 2 5"
@@ -51,8 +51,8 @@ cpulist_expand() {
     echo "${out[*]}"
 }
 
-# Topologija se čita iz sysfs-a samo kad sysfs opisuje ciljnu mašinu
-# (ne pri pravljenju image-a na drugom računaru sa AUDIOOS_TARGET_CPUS).
+# The topology is read from sysfs only when sysfs describes the target machine
+# (not when building an image on another computer with AUDIOOS_TARGET_CPUS).
 topo_ok() {
     local d=$AUDIOOS_SYSFS/devices/system/cpu c=0 x
     [ -r "$d/cpu0/topology/thread_siblings_list" ] || return 1
@@ -60,12 +60,12 @@ topo_ok() {
     [ "$c" = "$(cpu_count)" ]
 }
 
-# Izbor izolovanog jezgra (postavlja ISO_PRIMARY i ISO_SET):
-#   ISO_PRIMARY  jezgro na kom rade squeezelite i IRQ USB kontrolera DAC-a
-#   ISO_SET      sva izolovana jezgra (lista sa zarezima); sa Hyper-Threading-om i
-#                "par" primarnog jezgra (ISOLATE_SMT=core), da fizičko jezgro bude samo za zvuk
-# auto: poslednje fizičko jezgro; na hibridnim procesorima (Intel 12+ gen: P i E jezgra)
-# poslednje P jezgro. Bar jedno jezgro uvek ostaje za ostatak sistema.
+# Choice of the isolated core (sets ISO_PRIMARY and ISO_SET):
+#   ISO_PRIMARY  the core that runs squeezelite and the IRQ of the DAC's USB controller
+#   ISO_SET      all isolated cores (comma separated list); with Hyper-Threading and
+#                the sibling of the primary core (ISOLATE_SMT=core), so the physical core is for sound only
+# auto: the last physical core; on hybrid processors (Intel 12th gen and newer: P and E cores)
+# the last P core. At least one core always stays for the rest of the system.
 _isolate_calc() {
     ISO_PRIMARY=""; ISO_SET=""
     local n pick sib cands
@@ -98,7 +98,7 @@ _isolate_calc() {
 resolve_isolate_cpu()  { _isolate_calc; echo "$ISO_PRIMARY"; }
 resolve_isolate_cpus() { _isolate_calc; echo "$ISO_SET"; }
 
-# Sva jezgra osim izolovanih, u formatu liste (npr. 0,1,2).
+# All cores except the isolated ones, as a list (e.g. 0,1,2).
 housekeeping_cpus() {
     local iso n hk="" i
     iso=" $(cpulist_expand "$1") "
@@ -107,10 +107,10 @@ housekeeping_cpus() {
     echo "${hk%,}"
 }
 
-# Normalizovana lista za poređenje ("2-3" i "2,3" -> "2,3").
+# Normalized list for comparing ("2-3" and "2,3" -> "2,3").
 cpulist_norm() { cpulist_expand "$1" | tr ' ' ','; }
 
-# Stabilna MAC adresa lokalnog plejera (LMS ga pamti posle restarta). player_mac 2 = drugi DAC.
+# Stable MAC address of a local player (LMS remembers it after a restart). player_mac 2 = the second DAC.
 player_mac() {
     local h s=""
     [ "${1:-1}" = 1 ] || s=$1
@@ -118,7 +118,7 @@ player_mac() {
     echo "02:${h:0:2}:${h:2:2}:${h:4:2}:${h:6:2}:${h:8:2}"
 }
 
-# LMS JSON-RPC: lms_rpc <player-id ili ""> '<json niz komande>'
+# LMS JSON-RPC: lms_rpc <player-id or ""> '<json array of the command>'
 lms_rpc() {
     curl -s -m 10 -H 'Content-Type: application/json' \
         -d "{\"id\":1,\"method\":\"slim.request\",\"params\":[\"$1\",$2]}" \
@@ -128,12 +128,12 @@ lms_rpc() {
 lms_up() { curl -s -m 3 -o /dev/null "$LMS_URL_BASE/" ; }
 
 # --- Read-only root (overlay) ---
-# Sistem radi na overlay-u u RAM-u; pravi root je na /media/root-ro (samo čitanje).
+# The system runs on an overlay in RAM; the real root is on /media/root-ro (read-only).
 AUDIOOS_LOWER=/media/root-ro
 overlay_active() { [ -z "${AUDIOOS_IN_LOWER:-}" ] && findmnt -n "$AUDIOOS_LOWER" >/dev/null 2>&1; }
 
-# Izvrši komandu u pravom root-u (izmene su trajne, aktivne posle restarta).
-# Bez overlay-a komanda se samo izvrši.
+# Run a command in the real root (changes are persistent, active after a restart).
+# Without an overlay the command is just run.
 in_lower() {
     if ! overlay_active; then "$@"; return; fi
     local L=$AUDIOOS_LOWER m sub path rc mounted=()
@@ -142,7 +142,7 @@ in_lower() {
         mountpoint -q "$m" || continue
         mount --bind "$m" "$L$m" && mounted=("$L$m" "${mounted[@]}")
     done
-    # Trajni podaci (npr. /etc/audioos) i u chroot-u pokazuju na /data.
+    # Persistent data (e.g. /etc/audioos) points to /data in the chroot too.
     if [ -r /etc/audioos/persist.list ] && mountpoint -q /data; then
         while read -r sub path; do
             [ -n "$sub" ] && [ -d "/data/$sub" ] && [ -d "$L$path" ] || continue

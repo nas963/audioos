@@ -1,22 +1,22 @@
 #!/bin/bash
-# Audio$OS - kopira sistemski deo CD plugina (AudioCD za Lyrion: udev pravilo, audiocd-notify servis,
-# tmpfiles) u vendor/audiocd, odakle ga provision.sh ugrađuje u ISO. Sam plugin se ne kopira: ugrađuje
-# se iz njegovog LMS repozitorijuma (LMS_PLUGINS + LMS_EXTRA_REPOS), pa ga LMS posle sam ažurira.
-# Podrazumevano se uzima poslednje izdanje (tag vX.Y.Z); necommitovane izmene se ne prenose.
+# Audio$OS - copies the system part of the CD plugin (AudioCD for Lyrion: udev rule, audiocd-notify service,
+# tmpfiles) to vendor/audiocd, from where provision.sh builds it into the ISO. The plugin itself is not copied: it is
+# built in from its LMS repository (LMS_PLUGINS + LMS_EXTRA_REPOS), so LMS then updates it itself.
+# By default the latest release is taken (tag vX.Y.Z); uncommitted changes are not carried over.
 #
-#   bash tools/vendor-audiocd.sh [putanja do CD-plugin repozitorijuma] [tag ili commit]
+#   bash tools/vendor-audiocd.sh [path to the CD-plugin repository] [tag or commit]
 #
-# Podrazumevano: ../Roon/CD-plugin pored ovog repozitorijuma, poslednji tag.
+# Default: ../Roon/CD-plugin next to this repository, latest tag.
 set -euo pipefail
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 SRC=${1:-$REPO/../Roon/CD-plugin}
-git -C "$SRC" fetch -q --tags 2>/dev/null || true    # tagove pravi gh release na GitHub-u
+git -C "$SRC" fetch -q --tags 2>/dev/null || true    # the tags are made by gh release on GitHub
 REV=${2:-$(git -C "$SRC" describe --tags --abbrev=0 origin/main 2>/dev/null || git -C "$SRC" describe --tags --abbrev=0)}
 DST=$REPO/vendor/audiocd
 
-git -C "$SRC" rev-parse --verify "$REV^{commit}" >/dev/null || { echo "nema commita $REV u $SRC"; exit 1; }
+git -C "$SRC" rev-parse --verify "$REV^{commit}" >/dev/null || { echo "no commit $REV in $SRC"; exit 1; }
 if [ -n "$(git -C "$SRC" status --porcelain -- system)" ]; then
-    echo "Napomena: $SRC ima necommitovane izmene - ne prenose se (uzima se $REV)."
+    echo "Note: $SRC has uncommitted changes - they are not carried over ($REV is used)."
 fi
 VER=$(git -C "$SRC" describe --tags --abbrev=0 "$REV")
 VER=${VER#v}
@@ -31,5 +31,5 @@ mv "$tmp/LICENSE" "$DST/LICENSE"
     echo "subject=$(git -C "$SRC" log -1 --format=%s "$REV")"
     echo "plugin_version=$VER"
 } > "$DST/VERSION"
-echo "AudioCD (sistemski deo) -> $DST"
+echo "AudioCD (system part) -> $DST"
 cat "$DST/VERSION"

@@ -1,141 +1,147 @@
 # Audio$OS
 
-Minimalni Linux za muzički server: **Lyrion Music Server** + lokalni **USB DAC**
-(bit-perfect, DSD native/DoP) + CD ripovanje, na **Debian 13 sa PREEMPT_RT kernelom**.
-Optimizovan za reprodukciju od prvog boota, a hardver se detektuje sam.
+A minimal Linux for a music server: **Lyrion Music Server** + a local **USB DAC**
+(bit-perfect, DSD native/DoP) + CD ripping, on **Debian 13 with a PREEMPT_RT kernel**.
+Tuned for playback from the first boot, and the hardware is detected on its own.
 
-Dizajn: [docs/DIZAJN.md](docs/DIZAJN.md)
+Design: [docs/DESIGN.md](docs/DESIGN.md)
+
+Audio$OS is built and tested on the hardware it has profiles for (see below). It is shared as is:
+there is no ready-made ISO download yet, and other hardware may need its own profile.
 
 ## Status
 
-| Faza | Stanje |
+| Phase | State |
 |---|---|
-| 1. Recept + skripte, test u VM-u | gotovo – svi testovi u VM-u prolaze (vidi ispod) |
-| 2. ISO + instaler, read-only root | gotovo – instalacija iz ISO-a testirana u VM-u (UEFI) |
-| 3. Tuning na N100 + DAC-ovi | – |
-| 4. CD ripovanje | – |
-| 5. Uglačavanje, migracija LMS-a | – |
+| 1. Recipe + scripts, VM test | done - all VM tests pass (see below) |
+| 2. ISO + installer, read-only root | done - install from the ISO tested in a VM (UEFI) |
+| 3. Tuning on the N100 + DACs | in use on real hardware |
+| 4. CD ripping | done (AudioCD plugin) |
+| 5. Polish, LMS migration | ongoing |
 
-## Struktura
+## Layout
 
 ```
-config/packages.list        paketi
-rootfs/                     fajlovi koji se kopiraju u sistem (/etc, /usr/local)
-  usr/local/sbin/audioos-*  alati
-  usr/local/lib/audioos/    defaults.conf + zajedničke funkcije
-profiles/<ime>/             sve specifično za jednu mašinu (disk, mreža, LMS folderi, Samba)
-  n100-ns/                  kućni server: WD 16 TB na /mnt/wd16tb, 192.168.1.201, Samba deljenja
-  nuc/                      opšti profil za Intel NUC 7. gen i noviji (DHCP, disk sa muzikom
-                            automatski) - vidi docs/NUC.md
-  macmini/                  Apple Mac mini sa Intel procesorom (2011-2014, 2018), DHCP, disk sa
-                            muzikom automatski - vidi docs/MACMINI.md
-  vmware/                   VMware virtuelna mašina: DHCP, muzika sa mreže (SMB) ili virtuelnog
-                            diska - vidi docs/VMWARE.md
-  vm-test/                  isto kao n100-ns, ali test disk i DHCP (za QEMU)
-vendor/audiocd/             sistemski deo CD plugina: udev, notify, tmpfiles (tools/vendor-audiocd.sh)
-vendor/audioin/             sistemski deo AudioIn plugina: tmpfiles (tools/vendor-audioin.sh)
-vendor/vumeter/             sistemski deo VUMeter plugina: servis vumeterd (tools/vendor-vumeter.sh)
-vendor/sr11bridge/          izmenjeni UPnP bridge za FiiO SR11 (kopija, tools/vendor-sr11bridge.sh)
-scripts/provision.sh        Debian 13 -> Audio$OS: paketi, LMS, plugini, servisi (treba internet)
-scripts/configure.sh        primena profila, bez interneta (koristi i instaler)
-build/build-iso.sh          instalacioni ISO
-test/                       test image, VM, automatski testovi
+config/packages.list        packages
+rootfs/                     files copied into the system (/etc, /usr/local)
+  usr/local/sbin/audioos-*  tools
+  usr/local/lib/audioos/    defaults.conf + shared functions
+profiles/<name>/            everything specific to one machine (disk, network, LMS folders, Samba)
+  n100-ns/                  the author's home server (ASRock N100DC-ITX): 16 TB disk on /mnt/wd16tb,
+                            static address, Samba shares
+  nuc/                      general profile for Intel NUC 7th gen and newer (DHCP, music disk
+                            found automatically) - see docs/NUC.md
+  macmini/                  Apple Mac mini with an Intel processor (2011-2014, 2018), DHCP, music
+                            disk found automatically - see docs/MACMINI.md
+  vmware/                   VMware virtual machine: DHCP, music from the network (SMB) or a virtual
+                            disk - see docs/VMWARE.md
+  vm-test/                  like n100-ns, but a test disk and DHCP (for QEMU)
+vendor/audiocd/             system part of the CD plugin: udev, notify, tmpfiles (tools/vendor-audiocd.sh)
+vendor/audioin/             system part of the AudioIn plugin: tmpfiles (tools/vendor-audioin.sh)
+vendor/vumeter/             system part of the VUMeter plugin: the vumeterd service (tools/vendor-vumeter.sh)
+vendor/sr11bridge/          modified UPnP bridge for the FiiO SR11 (copy, tools/vendor-sr11bridge.sh)
+scripts/provision.sh        Debian 13 -> Audio$OS: packages, LMS, plugins, services (needs the internet)
+scripts/configure.sh        applies a profile, offline (also used by the installer)
+build/build-iso.sh          installation ISO
+test/                       test image, VM, automatic tests
 ```
 
 ## CD plugin (AudioCD)
 
-ISO sadrži plugin AudioCD za Lyrion (Play sa diska iz RAM keša, rip u FLAC sa
-cyanrip-om i AccurateRip-om, metapodaci iz MusicBrainz/GnuDB/CD-Text). Rip-ovi idu u
-`CD_RIPS_DIR` (`/data/CD-Rips`, Samba deljenje `CD-Rips`). Plugin se razvija u posebnom
-repozitorijumu (nas963/lyrion-cd-plugin) i instalira iz svog LMS repozitorijuma kao ostali LMS
-plugini (vidi „Ostali LMS plugini“), pa nove verzije stižu bez novog ISO-a. U `vendor/audiocd` je
-samo sistemski deo (udev pravilo, audiocd-notify servis, tmpfiles). Njegovo osvežavanje na poslednje
-izdanje (tag vX.Y.Z), pa novi ISO:
+The ISO includes the AudioCD plugin for Lyrion (Play from the disc out of a RAM cache, rip to FLAC
+with cyanrip and AccurateRip, metadata from MusicBrainz/GnuDB/CD-Text). Rips go to
+`CD_RIPS_DIR` (`/data/CD-Rips`, Samba share `CD-Rips`). The plugin is developed in its own
+repository ([nas963/lyrion-cd-plugin](https://github.com/nas963/lyrion-cd-plugin)) and installed
+from its LMS repository like the other LMS plugins (see "Other LMS plugins"), so new versions
+arrive without a new ISO. `vendor/audiocd` holds only the system part (udev rule, audiocd-notify
+service, tmpfiles). Refreshing it to the latest release (tag vX.Y.Z), then a new ISO:
 
 ```bash
-bash tools/vendor-audiocd.sh /c/AI/Roon/CD-plugin
+bash tools/vendor-audiocd.sh <path to the CD-plugin repository>
 ```
 
-Ofset drajva (AccurateRip) se podešava u podešavanjima plugina; za ASUS SDRW-08U7M-U je +6.
+The drive offset (AccurateRip) is set in the plugin settings; for an ASUS SDRW-08U7M-U it is +6.
 
-## Analogni ulaz (AudioIn)
+## Analog input (AudioIn)
 
-ISO sadrži plugin AudioIn: slušanje analognog izvora sa zvučne kartice (gramofon preko phono
-pretpojačala, kasetofon, tjuner) na bilo kom plejeru, uz pauzu u RAM baferu. Snimanje cele strane,
-podela na pesme, MusicBrainz, izvoz u FLAC i premeštanje u biblioteku. Snimci idu u
-`AUDIOIN_RIPS_DIR` (`/data/AudioIn-Rips`, Samba deljenje `AudioIn-Rips`). Kartica, ulazi i
-rezolucija se biraju u podešavanjima plugina. Uputstvo za integraciju je `INTEGRATION.md` u
-repozitorijumu plugina (nas963/lyrion-audioin-plugin). Plugin se instalira iz svog LMS
-repozitorijuma kao ostali LMS plugini; u `vendor/audioin` je samo sistemski deo (tmpfiles).
-Njegovo osvežavanje (poslednji tag ili HEAD), pa novi ISO:
+The ISO includes the AudioIn plugin: listening to an analog source from a sound card (turntable
+through a phono preamp, cassette deck, tuner) on any player, with pause in a RAM buffer. Recording a
+whole side, splitting it into tracks, MusicBrainz, export to FLAC and moving it into the library.
+Recordings go to `AUDIOIN_RIPS_DIR` (`/data/AudioIn-Rips`, Samba share `AudioIn-Rips`). The card,
+inputs and resolution are chosen in the plugin settings. The integration guide is
+`INTEGRATION.md` in the plugin's repository. The plugin is installed from its LMS repository like
+the other LMS plugins; `vendor/audioin` holds only the system part (tmpfiles). Refreshing it
+(latest tag or HEAD), then a new ISO:
 
 ```bash
-bash tools/vendor-audioin.sh /c/AI/Roon/AudioIn-plugin
+bash tools/vendor-audioin.sh <path to the AudioIn-plugin repository>
 ```
 
-Kartica za snimanje treba da bude odvojena od DAC-a: kartica sa jednim taktom (Omega, Scarlett)
-dok je ulaz otvoren ne može da pusti drugu frekvenciju.
+The recording card should be separate from the DAC: a card with a single clock (Omega, Scarlett)
+cannot play another sample rate while its input is open.
 
 ## Cast plugin (CastNowPlaying)
 
-ISO sadrži plugin Cast Now Playing: ekran sa pesmom koja svira (omot, naslov, izvođač, album,
-napredak) na Chromecast / Google Cast televizorima i boksovima. Ekrani se uključuju (i dobijaju
-svoje ime) u podešavanjima plugina, a u Material-u preko stavke „Cast screen: on/off" u meniju
-plejera. Plugin se razvija u posebnom repozitorijumu (nas963/lyrion-cast-nowplaying) i instalira
-se iz njegovog LMS repozitorijuma kao ostali LMS plugini (`LMS_PLUGINS` + `LMS_EXTRA_REPOS` u
-defaults.conf); repozitorijum se upisuje i u LMS, pa nove verzije stižu bez novog ISO-a.
+The ISO includes the Cast Now Playing plugin: a now playing screen (cover, title, artist, album,
+progress) on Chromecast / Google Cast TVs and boxes. Screens are turned on (and get their own
+name) in the plugin settings, and in Material through the "Cast screen: on/off" entry in the player
+menu. The plugin is developed in its own repository
+([nas963/lyrion-cast-nowplaying](https://github.com/nas963/lyrion-cast-nowplaying)) and installed
+from its LMS repository like the other LMS plugins (`LMS_PLUGINS` + `LMS_EXTRA_REPOS` in
+defaults.conf); the repository is also registered in LMS, so new versions arrive without a new ISO.
 
-Sistem instaliran iz ISO-a od 14.11.2026 (kopija u `/var/lib/squeezeboxserver/Plugins/CastNowPlaying`)
-prelazi na verziju iz repozitorijuma ovako (LMS tu kopiju ne ažurira):
+A system installed from an ISO from 2026-11-14 or older (a copy in
+`/var/lib/squeezeboxserver/Plugins/CastNowPlaying`) moves to the repository version like this
+(LMS does not update that copy):
 
 ```bash
 sudo rm -rf /var/lib/squeezeboxserver/Plugins/CastNowPlaying
 sudo audioos-lms-plugins CastNowPlaying
 ```
 
-## Ostali LMS plugini
+## Other LMS plugins
 
-ISO sadrži i ove plugine. Material je podrazumevani web skin i odmah prikazuje tehničke
-podatke (format, bitovi, frekvencija): u `prefs/plugin/material-skin.prefs` je upisano
-serversko „Save as default" sa `techInfo` i `browseTechInfo`.
+The ISO also includes these plugins. Material is the default web skin and shows the technical
+details (format, bits, sample rate) right away: `prefs/plugin/material-skin.prefs` holds a
+server side "Save as default" with `techInfo` and `browseTechInfo`.
 
-| Plugin | Odakle |
+| Plugin | Source |
 |---|---|
-| Material Skin, Music & Artist Information, Qobuz, TIDAL, YouTube, UPnP/DLNA Bridge, Chromecast Bridge (CastBridge), Radio Paradise, DSDPlayer | zvanični LMS repozitorijum (`LMS_PLUGINS` u defaults.conf) |
-| Cast Now Playing, AudioCD, AudioIn, Unified Music, Waveform, Material Routing, VU Meter | repozitorijumi plugina (`LMS_EXTRA_REPOS`, nas963/lyrion-*) |
+| Material Skin, Music & Artist Information, Qobuz, TIDAL, YouTube, UPnP/DLNA Bridge, Chromecast Bridge (CastBridge), Radio Paradise, DSDPlayer | official LMS repository (`LMS_PLUGINS` in defaults.conf) |
+| Cast Now Playing, AudioCD, AudioIn, Unified Music, Waveform, Material Routing, VU Meter | the plugins' own repositories (`LMS_EXTRA_REPOS`, nas963/lyrion-*) |
 
-Plugini iz repozitorijuma se pri pravljenju ISO-a preuzimaju i proveravaju (SHA1) i
-instaliraju kao iz LMS plugin managera, pa ih LMS posle sam ažurira (Settings > Plugins).
-Programi za druge platforme (Windows, macOS, FreeBSD, ARM...) koje UPnP/Cast bridge i YouTube
-nose se pri tome brišu (oko 450 MB); ostaju samo oni za x86_64 Linux.
-Prijave za Qobuz i TIDAL i YouTube API ključ (podešavanja YouTube plugina) se unose posle
-instalacije; ne nalaze se u ISO-u. Na već
-instaliranom sistemu, plugini sa liste koji nedostaju:
+When the ISO is built, the plugins are downloaded, checked (SHA1) and installed the way the LMS
+plugin manager does it, so LMS then updates them itself (Settings > Plugins). Programs for other
+platforms (Windows, macOS, FreeBSD, ARM...) that the UPnP/Cast bridges and YouTube carry are
+deleted along the way (about 450 MB); only the x86_64 Linux ones stay. Qobuz and TIDAL logins and
+the YouTube API key (YouTube plugin settings) are entered after the install; they are not in the
+ISO. On an installed system, the listed plugins that are missing:
 
 ```bash
 sudo audioos-lms-plugins
 ```
 
-Automatsko ažuriranje plugina je uključeno (`LMS_PLUGINS_AUTO_UPDATE=on`): LMS novu verziju
-preuzme sam i instalira je pri sledećem restartu (npr. noćnom).
+Automatic plugin updates are on (`LMS_PLUGINS_AUTO_UPDATE=on`): LMS downloads a new version by
+itself and installs it at the next restart (e.g. the nightly one).
 
-Waveform računa talasni oblik pesama iz biblioteke u pozadini (kao Roon); Cast Now Playing i
-Material ga prikazuju umesto trake napretka.
+Waveform computes the waveforms of the library tracks in the background (like Roon); Cast Now
+Playing and Material show them instead of the progress bar.
 
-VU Meter: VU metar za oba lokalna plejera, za svaki izvor (CD, biblioteka, Qobuz, TIDAL, radio), u
-Material-u i na TV-u (Cast Now Playing), kao analogne kazaljke ili trake; izgled se bira posebno za
-Material i za TV u podešavanjima plugina. Sa `VU_METER=on` (podrazumevano; `setup` -> Plejer i DAC)
-squeezelite dobija `-v` i kopira izlaz u deljenu memoriju, a servis `vumeterd` (niskog prioriteta, port
-9095) iz nje računa nivoe. Zvuk se ne dira (bit-perfect test prolazi sa `-v`). Servis usput snima talas
-pesama sa strimova koje su odslušane cele, pa ih Waveform sledeći put prikazuje odmah.
+VU Meter: a VU meter for both local players, for every source (CD, library, Qobuz, TIDAL, radio),
+in Material and on the TV (Cast Now Playing), as analog needles or bars; the look is chosen
+separately for Material and for the TV in the plugin settings. With `VU_METER=on` (default;
+`setup` -> Player and DAC) squeezelite gets `-v` and copies its output to shared memory, and the
+`vumeterd` service (low priority, port 9095) computes the levels from it. The sound is not touched
+(the bit-perfect test passes with `-v`). Along the way the service records the waveform of stream
+tracks that were played in full, so Waveform shows them at once the next time.
 
-Material Routing: adresa u adres baru prati otvorenu stranicu podešavanja u Material-u (Server
-settings, stranice pluginova), pa refresh ponovo otvara istu stranicu, a Back vraća na prethodnu
-umesto da zatvori dijalog.
+Material Routing: the address in the address bar follows the settings page open in Material
+(Server settings, plugin pages), so a refresh opens the same page again, and Back returns to the
+previous one instead of closing the dialog.
 
-Sistem instaliran iz starijeg ISO-a ima AudioCD, AudioIn i Unified Music kao ručne kopije u
-`/var/lib/squeezeboxserver/Plugins`, koje LMS ne ažurira. Prelazak na verzije iz repozitorijuma
-(ručne kopije se pri tome brišu):
+A system installed from an older ISO has AudioCD, AudioIn and Unified Music as manual copies in
+`/var/lib/squeezeboxserver/Plugins`, which LMS does not update. Moving to the repository versions
+(the manual copies are deleted along the way):
 
 ```bash
 sudo audioos-lms-plugins AudioCD AudioIn UnifiedMusic Waveform
@@ -143,140 +149,141 @@ sudo audioos-lms-plugins AudioCD AudioIn UnifiedMusic Waveform
 
 ## SR11 UPnP bridge
 
-ISO sadrži izmenjeni UPnP/DLNA bridge za FiiO SR11 (squeeze2upnp + `sr11_bridge.patch`,
-`vendor/sr11bridge`). Sa `SR11_BRIDGE=on` (podrazumevano) `audioos-sr11-bridge`:
-- zamenjuje program UPnPBridge plugina (`squeeze2upnp-linux-x86_64` i `-static`; original se čuva
-  kao `.orig`), **samo ako je plugin verzija na kojoj je bridge izgrađen** (3.4.10),
-- u `upnpbridge.xml`, u blok uređaja čiji naziv sadrži „SR11", dodaje SR11 opcije koje nedostaju
-  (`sr11_xml.py`: ceo preporučeni blok; od postojećih vrednosti ispravlja se samo `raw` u
-  `raw_audio_format`, sa kojim bridge pada, i `pcn` u `codecs`; pravi se rezervna kopija),
-- to proverava pri **svakom startu LMS-a**, pa i posle ažuriranja plugina koje vrati original.
+The ISO includes a modified UPnP/DLNA bridge for the FiiO SR11 (squeeze2upnp + `sr11_bridge.patch`,
+`vendor/sr11bridge`). With `SR11_BRIDGE=on` (default) `audioos-sr11-bridge`:
+- replaces the UPnPBridge plugin's program (`squeeze2upnp-linux-x86_64` and `-static`; the original
+  is kept as `.orig`), **only if the plugin is the version the bridge was built for** (3.4.10),
+- in `upnpbridge.xml`, in the block of each device whose name contains "SR11", adds the SR11 options
+  that are missing (`sr11_xml.py`: the whole recommended block; of the existing values only `raw` in
+  `raw_audio_format`, which crashes the bridge, and `pcn` in `codecs` are corrected; a backup is made),
+- checks this at **every LMS start**, so also after a plugin update that brings back the original.
 
-Kad izađe nova verzija UPnPBridge plugina, ostaje original, a `setup` / `audioos-sr11-bridge status`
-javlja da bridge treba ponovo izgraditi. SR11 se u `upnpbridge.xml` pojavi tek kad ga bridge
-pronađe u mreži; opcije se tada dodaju pri sledećem startu LMS-a, ili odmah:
-`sudo setup` -> Mreža i deljenje -> SR11 bridge sada (ili `sudo audioos-sr11-bridge`).
-`SR11_BRIDGE=off` vraća originalni plugin.
+When a new version of the UPnPBridge plugin comes out, the original stays, and `setup` /
+`audioos-sr11-bridge status` reports that the bridge has to be rebuilt. The SR11 shows up in
+`upnpbridge.xml` only once the bridge has found it on the network; the options are then added at
+the next LMS start, or at once: `sudo setup` -> Network and sharing -> SR11 bridge now (or
+`sudo audioos-sr11-bridge`). `SR11_BRIDGE=off` brings back the original plugin.
 
-SACD (DSF/DFF) na SR11 ide preko plugina DSDPlayer (u ISO-u), kao DoP. Jednom, u podešavanjima plejera
-FiiO SR11 (samo ako DAC podržava DoP): DSDPlayer -> DSD-over-PCM, Audio -> Output level is fixed at 100%.
-SR11 tada prikazuje PCM 176.4 (DoP omot), a DAC DSD64. Plejeri koji primaju DSD direktno ne menjaju se.
+SACD (DSF/DFF) to the SR11 goes through the DSDPlayer plugin (in the ISO), as DoP. Once, in the
+settings of the FiiO SR11 player (only if the DAC supports DoP): DSDPlayer -> DSD-over-PCM,
+Audio -> Output level is fixed at 100%. The SR11 then shows PCM 176.4 (DoP wrapper), and the DAC
+DSD64. Players that take DSD directly do not change.
 
-Osvežavanje posle nove izgradnje bridge-a:
-
-```bash
-bash tools/vendor-sr11bridge.sh /c/AI/Roon/sr11-bridge
-```
-
-## Dva DAC-a
-
-Pored glavnog DAC-a može da radi i drugi (npr. USB -> S/PDIF konverter). Svaki je poseban
-plejer u LMS-u, sa svojim imenom: mogu da sviraju različitu muziku ili sinhronizovano.
-Uključuje se u `setup` -> Drugi DAC: `auto` (druga USB zvučna kartica) ili kartica sa liste.
-Sa dva DAC-a izaberi kartice po imenu (i za plejer 1), da se plejeri ne zamene ako se
-DAC-ovi posle restarta jave drugim redom. Za S/PDIF konverter: DSD `dop` samo ako DAC iza
-njega podržava DoP, inače `off`. Oba plejera rade na izolovanom jezgru; baferi, upsampling
-i RT prioritet su zajednički. Jačina drugog plejera je posle svakog starta fiksnih 100%;
-sa `PLAYER2_VOLUME=keep` ostaje kako je podešena u LMS-u.
+Refreshing after a new build of the bridge:
 
 ```bash
-sudo setup --set DAC2_CARD=auto PLAYER2_NAME=Dnevna --apply
+bash tools/vendor-sr11bridge.sh <folder with the bridge build>
 ```
 
-## Jezik
+## Two DACs
 
-Meniji i poruke sistema su na engleskom ili srpskom. Jezik se bira na početku instalacije
-(Language / Jezik), a kasnije u `setup` -> Language / Jezik (`UI_LANG=en|sr`).
+Besides the main DAC a second one can run (e.g. a USB -> S/PDIF converter). Each is its own player
+in LMS, with its own name: they can play different music or in sync. It is turned on in `setup` ->
+Second DAC: `auto` (the second USB sound card) or a card from the list. With two DACs, choose the
+cards by name (for player 1 too), so the players do not swap if the DACs report in a different
+order after a restart. For an S/PDIF converter: DSD `dop` only if the DAC behind it supports DoP,
+otherwise `off`. Both players run on the isolated core; buffers, upsampling and RT priority are
+shared. The volume of the second player is a fixed 100% after every start; with
+`PLAYER2_VOLUME=keep` it stays as set in LMS.
 
-## ISO i instalacija
+```bash
+sudo setup --set DAC2_CARD=auto PLAYER2_NAME=LivingRoom --apply
+```
 
-Pravljenje (WSL2 Debian, ~5 min). ISO ne sadrži nikakve lične podatke ni ključeve: nema
-SSH ključa, a Qobuz/TIDAL i druge prijave postoje samo na instaliranom serveru (na `/data`).
+## Language
+
+Menus and system messages are in English or Serbian. The language is chosen at the start of the
+install (Language / Jezik), and later in `setup` -> Language / Jezik (`UI_LANG=en|sr`).
+
+## ISO and installation
+
+Building (WSL2 Debian, about 5 min). The ISO holds no personal data or keys: no SSH key, and
+Qobuz/TIDAL and other logins exist only on the installed server (on `/data`).
 
 ```bash
 wsl -d Debian -u root -- bash /mnt/c/AI/AudioOS/build/build-iso.sh
 ```
 
-Javni SSH ključ se po želji može ugraditi (`SSH_KEY_FILE=...pub`), ali ga onda dobija svako
-ko instalira sa tog ISO-a; bolje ga je dodati posle instalacije (`setup` -> Korisnik i
-pristup -> SSH ključevi).
+A public SSH key can be built in if wanted (`SSH_KEY_FILE=...pub`), but then everyone who installs
+from that ISO gets it; it is better to add it after the install (`setup` -> User and access ->
+SSH keys).
 
-Rezultat: `out/audioos-<datum>-<verzija>.iso`. Na USB se upisuje sa Rufus-om (DD režim)
-ili balenaEtcher-om. U BIOS-u: UEFI boot sa USB-a (instalirani sistem se butuje i u BIOS/legacy režimu).
+Result: `out/audioos-<date>-<version>.iso`. Write it to USB with Rufus (DD mode) or balenaEtcher.
+In the BIOS: UEFI boot from USB (the installed system also boots in BIOS/legacy mode).
 
-Instaler (na ekranu, tastatura):
-1. profil mašine: `n100-ns` za kućni server, `nuc` za Intel NUC
-   ([docs/NUC.md](docs/NUC.md)), `macmini` za Mac mini sa Intel procesorom
-   ([docs/MACMINI.md](docs/MACMINI.md)), `vmware` za VMware VM ([docs/VMWARE.md](docs/VMWARE.md))
-   ili `generic`,
-2. disk za sistem – diskovi veći od 2 TB (muzika) se **ne prikazuju**, USB diskovi i
-   diskovi sa podacima su označeni i na kraju liste, a izbor se potvrđuje kucanjem
-   imena diska,
-3. lozinka za korisnika `audio`. Prazno = podrazumevana lozinka **`audio`**: prijava
-   `audio` / `audio` (konzola i SSH, `sudo` traži istu lozinku). Dok se ne promeni (`sudo setup`
-   -> Korisnik i pristup -> Promeni lozinku), upozorenje se prikazuje pri prijavi i u `setup`-u.
-   Lozinku menjaj kroz `setup`: obična komanda `passwd` ne preživi restart (read-only root).
+Installer (on screen, keyboard):
+1. machine profile: `n100-ns` for the author's home server, `nuc` for an Intel NUC
+   ([docs/NUC.md](docs/NUC.md)), `macmini` for a Mac mini with an Intel processor
+   ([docs/MACMINI.md](docs/MACMINI.md)), `vmware` for a VMware VM ([docs/VMWARE.md](docs/VMWARE.md))
+   or `generic`,
+2. system disk - disks larger than 2 TB (music) are **not shown**, USB disks and disks with data
+   are marked and at the end of the list, and the choice is confirmed by typing the disk's name,
+3. password for the user `audio`. Empty = the default password **`audio`**: login `audio` / `audio`
+   (console and SSH, `sudo` asks for the same password). Until it is changed (`sudo setup` -> User
+   and access -> Change password), a warning is shown at login and in `setup`. Change the password
+   through `setup`: the plain `passwd` command does not survive a restart (read-only root).
 
-Raspored diska: EFI 512 MB | root 16 GB | BIOS boot 1 MB | `/data` (ostatak). Disk sa muzikom se ne dira.
+Disk layout: EFI 512 MB | root 16 GB | BIOS boot 1 MB | `/data` (the rest). The music disk is not
+touched.
 
-Disk sa muzikom: profil ga zadaje (`n100-ns`: UUID na `/mnt/wd16tb`), ili se traži
-automatski (`nuc`, `macmini`, `generic`): najveći ext4/xfs/btrfs/exFAT/NTFS disk koji nije
-sistemski, na `/music`, i kad se uključi posle boota (`MUSIC_AUTO`, `MUSIC_DEV`).
+Music disk: the profile names it (`n100-ns`: UUID on `/mnt/wd16tb`), or it is found automatically
+(`nuc`, `macmini`, `generic`): the largest ext4/xfs/btrfs/exFAT/NTFS disk that is not the system
+disk, on `/music`, also when it is plugged in after boot (`MUSIC_AUTO`, `MUSIC_DEV`).
 
-Izolovano jezgro (`ISOLATE_CPU=auto`): poslednje fizičko jezgro. Sa Hyper-Threading-om se
-izoluje i par te niti (`ISOLATE_SMT=core`), a na procesorima sa P i E jezgrima bira se P jezgro.
+Isolated core (`ISOLATE_CPU=auto`): the last physical core. With Hyper-Threading its sibling thread
+is isolated too (`ISOLATE_SMT=core`), and on processors with P and E cores a P core is chosen.
 
 ### Read-only root
 
-Sistem radi u RAM-u preko overlay-a; disk sa sistemom se ne menja, pa nestanak struje
-ne može da ga ošteti. Posle restarta je sve kao pri instalaciji, osim trajnih podataka
-na `/data`: LMS (baza, podešavanja, plugin-i), `/etc/audioos`, `/home`, plejliste, Samba.
+The system runs in RAM through an overlay; the system disk is not changed, so a power failure
+cannot damage it. After a restart everything is as it was at install time, except the persistent
+data on `/data`: LMS (database, settings, plugins), `/etc/audioos`, `/home`, playlists, Samba.
 
-| Potrebno | Kako |
+| Need | How |
 |---|---|
-| promena Audio$OS podešavanja | `setup` (meni), ili `nano /etc/audioos/audioos.conf` → `sudo audioos-apply` (trajno) |
-| trajna izmena sistema (npr. smb.conf) | `sudo audioos-rw` → izmeni → `exit` → `sudo reboot` |
-| ažuriranje | `sudo audioos-update` → `sudo reboot` |
-| isključiti read-only | `READONLY_ROOT=off` u audioos.conf → `sudo audioos-apply` → restart |
+| change Audio$OS settings | `setup` (menu), or `nano /etc/audioos/audioos.conf` -> `sudo audioos-apply` (persistent) |
+| persistent system change (e.g. smb.conf) | `sudo audioos-rw` -> edit -> `exit` -> `sudo reboot` |
+| update | `sudo audioos-update` -> `sudo reboot` |
+| turn read-only off | `READONLY_ROOT=off` in audioos.conf -> `sudo audioos-apply` -> restart |
 
-## Alati na sistemu
+## Tools on the system
 
-| Komanda | Šta radi |
+| Command | What it does |
 |---|---|
-| `setup` | sva podešavanja u meniju (vidi ispod) |
-| `audioos-status [--latency]` | stanje sistema, DAC-a, LMS-a; opciono merenje latencije |
-| `sudo audioos-apply` | primeni `/etc/audioos/audioos.conf` |
-| `sudo audioos-update [system\|lms\|kernel] [--check]` | ažuriranje |
-| `audioos-dac-detect` | ponovo detektuj DAC (radi i sam, kad se DAC uključi) |
-| `sudo audioos-rw [komanda]` | trajne izmene sistema dok je root read-only |
-| `sudo audioos-lms-plugins` | instalira LMS plugine sa liste `LMS_PLUGINS` koji nedostaju (`--list`: stanje) |
-| `sudo audioos-sr11-bridge [status]` | SR11 UPnP bridge: primeni `SR11_BRIDGE` (bridge i SR11 opcije) ili prikaži stanje |
+| `setup` | all settings in a menu (see below) |
+| `audioos-status [--latency]` | state of the system, DAC, LMS; optional latency measurement |
+| `sudo audioos-apply` | apply `/etc/audioos/audioos.conf` |
+| `sudo audioos-update [system\|lms\|kernel] [--check]` | updates |
+| `audioos-dac-detect` | detect the DAC again (also runs by itself when a DAC is plugged in) |
+| `sudo audioos-rw [command]` | persistent system changes while the root is read-only |
+| `sudo audioos-lms-plugins` | installs the LMS plugins from the `LMS_PLUGINS` list that are missing (`--list`: state) |
+| `sudo audioos-sr11-bridge [status]` | SR11 UPnP bridge: apply `SR11_BRIDGE` (bridge and SR11 options) or show the state |
 
-Sva podešavanja i njihove podrazumevane vrednosti: `/usr/local/lib/audioos/defaults.conf`.
+All settings and their default values: `/usr/local/lib/audioos/defaults.conf`.
 
-### setup – podešavanja u meniju
+### setup - settings in a menu
 
-`setup` (preko SSH-a ili na ekranu NUC-a; sam traži sudo) menja sve što je ugrađeno u ISO
-ili uneto pri instalaciji – i ono što je u profilu `nuc` ostalo prazno:
+`setup` (over SSH or on the machine's screen; it asks for sudo itself) changes everything built
+into the ISO or entered during the install, including what the `nuc` profile left empty:
 
-| Meni | Podešavanja |
+| Menu | Settings |
 |---|---|
-| Plejer i DAC | ime plejera, DAC (lista priključenih kartica), DSD, frekvencije, upsampling, baferi, RT prioritet |
-| Drugi DAC (plejer 2) | drugi DAC (isključen, auto ili kartica sa liste), ime plejera, DSD, frekvencije |
-| Procesor i latencija | izolovano jezgro (lista jezgara), Hyper-Threading par, governor, C-stanja, IRQ prioritet, zaštite |
-| Muzika i diskovi | folder i disk sa muzikom (lista diskova) ili mrežni folder (SMB), HDD spavanje, CD rip-ovi, LMS biblioteka |
-| Mreža i deljenje | ime servera, DHCP / statička adresa, Samba uključena, uređivanje smb.conf, SR11 UPnP bridge (uključen, stanje, primeni odmah) |
-| Sistem i održavanje | jezik (English / srpski), read-only root, noćni restart, vremenska zona, LMS kanal i verzija |
-| Korisnik i pristup | lozinka, SSH ključevi, prijava samo ključem |
+| Player and DAC | player name, DAC (list of connected cards), DSD, sample rates, upsampling, buffers, RT priority |
+| Second DAC (player 2) | second DAC (off, auto or a card from the list), player name, DSD, sample rates |
+| CPU and latency | isolated core (list of cores), Hyper-Threading sibling, governor, C-states, IRQ priority, mitigations |
+| Music and disks | music folder and disk (list of disks) or a network folder (SMB), HDD spin down, CD rips, LMS library |
+| Network and sharing | server name, DHCP / static address, Samba on, editing smb.conf, SR11 UPnP bridge (on, state, apply now) |
+| System and maintenance | language (English / Serbian), read-only root, nightly restart, time zone, LMS channel and version |
+| User and access | password, SSH keys, key-only login |
 
-Izmene se prikazuju kao `[* nesačuvano]`, a upisuju se tek na **Primeni izmene**: u
-`/etc/audioos/audioos.conf` (na `/data`, trajno), pa `audioos-apply`. Sa read-only root-om
-se sistemski fajlovi (hostname, mreža, fstab, smb.conf, lozinka) upisuju i u pravi root, pa
-važe posle restarta. Kad promena traži restart (kernel parametri, mreža), setup to pita.
-Vrednost jednaka podrazumevanoj briše red iz audioos.conf. Promena foldera sa muzikom
-nudi da se putanja prepravi i u Samba deljenjima i LMS biblioteci.
+Changes are shown as `[* unsaved]` and written only on **Apply changes**: to
+`/etc/audioos/audioos.conf` (on `/data`, persistent), then `audioos-apply`. With a read-only root
+the system files (hostname, network, fstab, smb.conf, password) are also written to the real root,
+so they hold after a restart. When a change needs a restart (kernel parameters, network), setup
+asks. A value equal to the default removes the line from audioos.conf. Changing the music folder
+offers to fix the path in the Samba shares and the LMS library too.
 
-Bez menija (skripte):
+Without the menu (scripts):
 
 ```bash
 sudo setup --list
@@ -285,7 +292,7 @@ sudo setup --list
 sudo setup --set DSD_MODE=dop NIGHTLY_REBOOT=off --apply
 ```
 
-## Test u VM-u (WSL2 Debian, root)
+## Testing in a VM (WSL2 Debian, root)
 
 ```bash
 wsl -d Debian -u root -- bash /mnt/c/AI/AudioOS/test/make-image.sh
@@ -297,41 +304,48 @@ wsl -d Debian -u root -- bash /mnt/c/AI/AudioOS/test/run-vm.sh
 wsl -d Debian -u root -- bash /mnt/c/AI/AudioOS/test/smoke-test.sh
 ```
 
-Instalacija iz ISO-a, potpuno automatski (UEFI/OVMF, profil `vm-test`, posle
-`make-image.sh` i `build-iso.sh`): instalira, butuje sa diska, proverava read-only
-root kroz restart i pokreće smoke test:
+Install from the ISO, fully automatic (UEFI/OVMF, profile `vm-test`, after `make-image.sh` and
+`build-iso.sh`): installs, boots from the disk, checks the read-only root across a restart and runs
+the smoke test:
 
 ```bash
 wsl -d Debian -u root -- bash /mnt/c/AI/AudioOS/test/iso-test.sh
 ```
 
-Isto za NUC profil: VM sa 2 jezgra / 4 niti (Hyper-Threading), disk sa muzikom automatski:
+The same for the NUC profile: a VM with 2 cores / 4 threads (Hyper-Threading), music disk found
+automatically:
 
 ```bash
 wsl -d Debian -u root -- env PROFILE=nuc bash /mnt/c/AI/AudioOS/test/iso-test.sh
 ```
 
-VMware profil, kao VMware VM (BIOS bez UEFI-ja, SATA disk, e1000 mreža), sa mrežnim folderom:
+The VMware profile, like a VMware VM (BIOS without UEFI, SATA disk, e1000 network), with a network
+folder:
 
 ```bash
 wsl -d Debian -u root -- env PROFILE=vmware bash /mnt/c/AI/AudioOS/test/iso-test.sh
 ```
 
-Izbor izolovanog jezgra za N100, NUC 7/8/12 (P/E jezgra) i druge, bez VM-a:
+The isolated core choice for the N100, NUC 7/8/12 (P/E cores) and others, without a VM:
 
 ```bash
 wsl -d Debian -u root -- bash /mnt/c/AI/AudioOS/test/topology-test.sh
 ```
 
-VM ima emulirani USB DAC (48 kHz/16 bit); test pušta FLAC kroz LMS i squeezelite i
-proverava da je ono što stigne na DAC bit-identično izvoru.
+The VM has an emulated USB DAC (48 kHz/16 bit); the test plays a FLAC through LMS and squeezelite
+and checks that what reaches the DAC is bit-identical to the source.
 
-**Napomena o bit-perfect testu:** QEMU emulacija USB audio uređaja gubi cele USB
-pakete (1 ms), jer ne prati izohroni prenos u realnom vremenu. Test zato proverava da
-je *svaki* uzorak koji stigne identičan izvoru i da je redosled očuvan, a izgubljene
-pakete samo prijavljuje. Time se dokazuje da LMS → squeezelite → ALSA ne menja signal
-(jačina, dither, resampling). Gubitak paketa je osobina emulatora; na pravom hardveru
-se proverava posebno (faza 3).
+**About the bit-perfect test:** QEMU's emulation of a USB audio device loses whole USB packets
+(1 ms), because it does not follow the isochronous transfer in real time. So the test checks that
+*every* sample that arrives is identical to the source and that the order is kept, and only reports
+the lost packets. That proves LMS -> squeezelite -> ALSA does not change the signal (volume,
+dither, resampling). The packet loss is a property of the emulator; on real hardware it is checked
+separately (phase 3).
 
-**Šta VM ne može da proveri** (faza 3, na N100): DSD (native/DoP) sa pravim DAC-om,
-CPU governor i C-stanja, RT latenciju, hotplug DAC-a.
+**What the VM cannot check** (phase 3, on the N100): DSD (native/DoP) with a real DAC, CPU governor
+and C-states, RT latency, DAC hotplug.
+
+## License
+
+GPL-2.0, see [LICENSE](LICENSE). The bundled squeeze2upnp build in `vendor/sr11bridge` comes from
+[philippe44/LMS-uPnP](https://github.com/philippe44/LMS-uPnP) under its own license.

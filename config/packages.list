@@ -1,7 +1,7 @@
-# Paketi koje provision.sh instalira (Debian 13 trixie).
-# Jedan paket po liniji, # = komentar.
+# Packages installed by provision.sh (Debian 13 trixie).
+# One package per line, # = comment.
 
-# Osnova
+# Base
 systemd-sysv
 udev
 kmod
@@ -20,7 +20,7 @@ jq
 locales
 whiptail
 
-# Kernel i firmware (RT kernel, mikrokod, mreža)
+# Kernel and firmware (RT kernel, microcode, network)
 linux-image-rt-amd64
 initramfs-tools
 zstd
@@ -36,33 +36,33 @@ squeezelite
 flac
 lame
 
-# CD plugin (AudioCD): rip, Play sa diska, TOC/CD-Text, izbacivanje
+# CD plugin (AudioCD): rip, Play from the disc, TOC/CD-Text, eject
 cyanrip
 cd-paranoia
 libcdio-utils
 eject
 
-# Alati
+# Tools
 python3
-# VU Meter: analizator spektra (FFT u servisu vumeterd)
+# VU Meter: spectrum analyzer (FFT in the vumeterd service)
 python3-numpy
 btop
 mc
 
-# Deljenje muzike na mreži (Windows/Mac/Android)
+# Sharing the music on the network (Windows/Mac/Android)
 samba
 wsdd2
-# mrežni folder sa muzikom (MUSIC_SHARE, SMB)
+# network music folder (MUSIC_SHARE, SMB)
 cifs-utils
 
-# Diskovi i merenje
+# Disks and measuring
 hdparm
 usbutils
 pciutils
 e2fsprogs
 rt-tests
 
-# Bootloader i instalacija (UEFI i BIOS)
+# Boot loader and installation (UEFI and BIOS)
 grub-efi-amd64
 grub-pc-bin
 efibootmgr
@@ -70,5 +70,5 @@ gdisk
 dosfstools
 squashfs-tools
 
-# Virtuelna mašina (VMware: gašenje iz VMware-a, IP adresa u konzoli; na hardveru se ne pokreće)
+# Virtual machine (VMware: shutdown from VMware, IP address in the console; does not start on real hardware)
 open-vm-tools

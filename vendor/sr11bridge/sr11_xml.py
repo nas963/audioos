@@ -2,10 +2,10 @@
 """Postavlja SR11 opcije u <device> blok FiiO SR11 u upnpbridge.xml.
 
 Upotreba: python3 sr11_xml.py <upnpbridge.xml>
-Menja samo blok uredjaja ciji naziv sadrzi "SR11". Dodaje opcije koje nedostaju; postojece vrednosti ne dira,
-osim sto iz raw_audio_format izbacuje "raw" i iz codecs ispravlja "pcn" u "pcm". SR11 nudi audio/L16, pa bridge sa
-"raw" u modu pcm izabere mimetype "*" i pukne (segfault u mimetype_to_format) cim krene pesma.
-Izlaz: 0 kad je sve u redu, 3 kad SR11 nije nadjen.
+Changes only the block of a device whose name contains "SR11". Adds the options that are missing; existing values are left alone,
+except that "raw" is removed from raw_audio_format and "pcn" in codecs is corrected to "pcm". The SR11 offers audio/L16, so the bridge with
+"raw" in pcm mode picks the mimetype "*" and crashes (segfault in mimetype_to_format) as soon as a track starts.
+Exit: 0 when all is well, 3 when no SR11 is found.
 """
 import re
 import sys
@@ -75,7 +75,7 @@ def main():
         text = handle.read()
     result, added, changed, found = add_options(text)
     if not found:
-        print('SR11 nije nadjen u ' + path + ', opcije nisu dodate.')
+        print('SR11 not found in' + path + ', options not added.')
         sys.exit(3)
     if added or changed:
         with open(path, 'w', encoding='utf-8', newline='') as handle:

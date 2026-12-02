@@ -3,7 +3,7 @@ Name=en* eth*
 
 [Network]
 DHCP=yes
-# Statička adresa: zameni DHCP=yes sa
+# Static address: replace DHCP=yes with
 # Address=192.168.1.50/24
 # Gateway=192.168.1.1
 # DNS=192.168.1.1

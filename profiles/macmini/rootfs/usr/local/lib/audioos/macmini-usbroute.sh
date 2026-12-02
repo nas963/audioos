@@ -1,12 +1,12 @@
 #!/bin/bash
-# Audio$OS - Mac mini Late 2012 (Macmini6,x): spoljni USB portovi na stari USB 2.0 kontroler.
-# Linux pri bootu prebacuje sva 4 spoljna porta na USB 3.0 kontroler (xHCI, 00:14.0), pa su
-# DAC-ovi i CD na istom kontroleru i istom prekidu (IRQ na izolovanom jezgru). Portovi iz
-# MACMINI_USB2_PORTS (npr. "4" za CD) vraćaju se na EHCI kontroler (00:1d.0, USB 2.0 - CD
-# ništa ne gubi), čiji se prekidi obrađuju na ostalim jezgrima.
-# Registar XUSB2PR (0xD0 u xHCI-ju, Intel 7-serija): bit N-1 = port N (1 = xHCI, 0 = EHCI);
-# XUSB2PRM (0xD4) kaže koji portovi smeju da se prebacuju. Važi do restarta; upisuje se pri
-# svakom bootu i posle promene u setup-u. Prazno = svi portovi na USB 3.0 (kao bez ovoga).
+# Audio$OS - Mac mini Late 2012 (Macmini6,x): external USB ports on the old USB 2.0 controller.
+# At boot Linux switches all 4 external ports to the USB 3.0 controller (xHCI, 00:14.0), so the
+# DACs and the CD drive share one controller and one interrupt (IRQ on the isolated core). Ports in
+# MACMINI_USB2_PORTS (e.g. "4" for the CD drive) go back to the EHCI controller (00:1d.0, USB 2.0 - the CD
+# loses nothing), whose interrupts are handled on the other cores.
+# Register XUSB2PR (0xD0 in the xHCI, Intel 7 series): bit N-1 = port N (1 = xHCI, 0 = EHCI);
+# XUSB2PRM (0xD4) says which ports may be switched. Valid until a restart; written at
+# every boot and after a change in setup. Empty = all ports on USB 3.0 (as without this).
 set -u
 . /usr/local/lib/audioos/common.sh
 audioos_load_config
@@ -14,7 +14,7 @@ audioos_load_config
 model=$(cat /sys/class/dmi/id/product_name 2>/dev/null)
 case "$model" in Macmini6,*) ;; *) exit 0 ;; esac
 dev=/sys/bus/pci/devices/0000:00:14.0
-# Samo Intel 7-serija (Panther Point) xHCI.
+# Intel 7 series (Panther Point) xHCI only.
 [ "$(cat "$dev/vendor" 2>/dev/null)" = 0x8086 ] && [ "$(cat "$dev/device" 2>/dev/null)" = 0x1e31 ] || exit 0
 
 mask=0

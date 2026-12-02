@@ -1,80 +1,80 @@
-# Audio$OS u VMware virtuelnoj mašini
+# Audio$OS in a VMware virtual machine
 
-Profil `vmware` služi za probu Audio$OS-a i `setup`-a u VMware Workstation/Player-u.
-LMS radi kao pravi server: muzika sa mrežnog foldera, Tidal i Qobuz, i strimovanje
-na mrežne plejere. Lokalni USB DAC, RT latencija i izolacija jezgra u VM-u nisu merodavni.
+The `vmware` profile is for trying Audio$OS and `setup` in VMware Workstation/Player.
+LMS works as a real server: music from a network folder, Tidal and Qobuz, and streaming
+to network players. A local USB DAC, RT latency and core isolation are not meaningful in a VM.
 
-## Nova virtuelna mašina
+## New virtual machine
 
-| Podešavanje | Vrednost |
+| Setting | Value |
 |---|---|
-| Guest OS | Linux → Debian 12.x 64-bit |
-| Procesor | 2–4 jezgra |
-| Memorija | 2–4 GB |
-| Disk | 24 GB – 2 TB (npr. 32 GB), bilo koji tip (SCSI, SATA, NVMe) |
-| Mreža | **Bridged**, da bi LMS i Samba bili vidljivi u kućnoj mreži |
-| CD/DVD | Audio$OS ISO |
-| Firmware | BIOS (podrazumevano) ili UEFI. Sa UEFI-jem **Secure Boot mora biti isključen** (VM Settings → Options → Advanced). |
+| Guest OS | Linux -> Debian 12.x 64-bit |
+| Processor | 2-4 cores |
+| Memory | 2-4 GB |
+| Disk | 24 GB - 2 TB (e.g. 32 GB), any type (SCSI, SATA, NVMe) |
+| Network | **Bridged**, so LMS and Samba are visible on the home network |
+| CD/DVD | the Audio$OS ISO |
+| Firmware | BIOS (default) or UEFI. With UEFI **Secure Boot must be off** (VM Settings -> Options -> Advanced). |
 
-Instalacija: profil `vmware`, disk, lozinka. Posle instalacije izvadi ISO iz VM-a i
-restartuj. IP adresu prikazuje VMware (Summary, open-vm-tools).
+Installation: profile `vmware`, disk, password. After the install, remove the ISO from the VM and
+restart. VMware shows the IP address (Summary, open-vm-tools).
 
-## Šta profil radi
+## What the profile does
 
 | | |
 |---|---|
-| Ime servera | `audioos-vm`, da se ne sudara sa pravim serverom `audioos` |
-| Mreža | DHCP |
-| Muzika | mrežni folder (SMB) ili drugi virtuelni disk, na `/music`. LMS radi i bez muzike. |
-| VMware | open-vm-tools: gašenje i restart iz VMware-a, IP adresa u VMware-u. Na pravom hardveru se ne pokreće. |
-| Samba | Deljenja `Muzika` (`/music`) i `CD-Rips` |
+| Server name | `audioos-vm`, so it does not clash with a real server `audioos` |
+| Network | DHCP |
+| Music | a network folder (SMB) or another virtual disk, on `/music`. LMS works without music too. |
+| VMware | open-vm-tools: shutdown and restart from VMware, IP address in VMware. Does not start on real hardware. |
+| Samba | Shares `Muzika` (`/music`) and `CD-Rips` |
 
-## Muzika sa mreže
+## Music from the network
 
 ```bash
 sudo setup
 ```
 
-Muzika i diskovi → Disk sa muzikom → **mrežni folder**, pa:
-- adresa, npr. `//192.168.1.201/Muzika` (Windows, NAS ili Samba na pravom serveru),
-- korisnik i lozinka na tom serveru, ili prazno za guest pristup,
-- da li se montira i za pisanje (podrazumevano ne).
+Music and disks -> Music disk -> **network folder**, then:
+- the address, e.g. `//192.168.1.201/Music` (Windows, a NAS or Samba on a real server),
+- user and password on that server, or empty for guest access,
+- whether it is also mounted for writing (default: no).
 
-Primeni izmene. Folder se montira na `/music` (samo za čitanje, osim ako je izabrano
-pisanje) i LMS ponovo pregleda biblioteku. Sa pisanjem (`MUSIC_SHARE_WRITE=yes`) CD i
-AudioIn plugin mogu da premeste album u biblioteku; server mora da dozvoli pisanje tom
-korisniku ili guest-u. Lozinka se čuva u `/etc/audioos/music-share.cred`, koji čita samo root.
-Montira se pri svakom bootu; ako server tada nije dostupan, sistem čeka do 60 s.
+Apply the changes. The folder is mounted on `/music` (read-only, unless writing was chosen)
+and LMS scans the library again. With writing (`MUSIC_SHARE_WRITE=yes`) the CD and
+AudioIn plugins can move an album into the library; the server must allow writing for that
+user or for guest. The password is kept in `/etc/audioos/music-share.cred`, readable by root only.
+It is mounted at every boot; if the server is not reachable then, the system waits up to 60 s.
 
-Bez menija:
+Without the menu:
 
 ```bash
-sudo setup --set MUSIC_SHARE=//192.168.1.201/Muzika --apply
+sudo setup --set MUSIC_SHARE=//192.168.1.201/Music --apply
 ```
 
-Pisanje u mrežni folder (uključi / isključi):
+Writing to the network folder (on / off):
 
 ```bash
 sudo setup --set MUSIC_SHARE_WRITE=yes --apply
 ```
 
-## Drugi virtuelni disk
+## Another virtual disk
 
-Novi virtuelni disk (npr. 100 GB) se formatira jednom, a zatim se sam montira na `/music`:
+A new virtual disk (e.g. 100 GB) is formatted once, and then mounts itself on `/music`:
 
 ```bash
 lsblk
 ```
 ```bash
-sudo mkfs.ext4 -L muzika /dev/sdb
+sudo mkfs.ext4 -L music /dev/sdb
 ```
 ```bash
 sudo setup --set MUSIC_SHARE= --apply
 ```
 
-## Ako sistem posle instalacije ne butuje
+## If the system does not boot after the install
 
-- ISO je ostao u VM-u, pa se instaler pokreće ponovo: izvadi ga (VM Settings → CD/DVD → odčekiraj *Connected*).
-- „Secure Boot violation“ / ništa se ne pojavljuje sa UEFI-jem: isključi Secure Boot.
-- Instalacija sa ISO-a starijeg od 14.11.2026 butuje samo u UEFI režimu: u VM Settings →
-  Options → Advanced izaberi UEFI, ili instaliraj ponovo sa novim ISO-om.
+- The ISO stayed in the VM, so the installer starts again: remove it (VM Settings -> CD/DVD -> untick *Connected*).
+- "Secure Boot violation" / nothing shows up with UEFI: turn Secure Boot off.
+- An install from an ISO older than 2026-11-14 boots only in UEFI mode: in VM Settings ->
+  Options -> Advanced choose UEFI, or install again with a new ISO.

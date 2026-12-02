@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Proverava da li je izlaz DAC-a (snimljen WAV) bit-perfect u odnosu na izvor.
+"""Checks whether the DAC output (a recorded WAV) is bit-perfect against the source.
 
-Upotreba: bitcompare.py izvor.wav snimak.wav [--packet N]
+Usage: bitcompare.py source.wav recording.wav [--packet N]
 
-Snimak se deli na blokove od 16 frejmova; svaki blok mora postojati u izvoru,
-tačno (bit-po-bit) i redom. To dokazuje da lanac (LMS -> squeezelite -> ALSA)
-ne menja vrednosti uzoraka: nema promene jačine, dither-a ni resamplovanja.
+The recording is split into blocks of 16 frames; every block must exist in the source,
+exactly (bit for bit) and in order. That proves the chain (LMS -> squeezelite -> ALSA)
+does not change the sample values: no volume change, no dither, no resampling.
 
-Izgubljeni celi USB paketi (--packet frejmova, 48 = 1 ms na 48 kHz) su dozvoljeni
-i samo se prijavljuju: QEMU emulacija USB audio uređaja ih gubi jer ne prati
-izohroni prenos u realnom vremenu. Na pravom hardveru ovaj test se radi drugačije.
+Whole lost USB packets (--packet frames, 48 = 1 ms at 48 kHz) are allowed
+and only reported: QEMU's emulation of a USB audio device loses them because it does not
+follow the isochronous transfer in real time. On real hardware this test is done differently.
 """
 import sys
 import wave
@@ -31,10 +31,10 @@ def main():
         args = [a for a in args if a != str(packet)]
     sp, src = frames(args[0])
     op, out = frames(args[1])
-    print(f"  izvor:  {sp.framerate} Hz, {sp.sampwidth * 8} bit, {sp.nchannels} ch, "
+    print(f"  source: {sp.framerate} Hz, {sp.sampwidth * 8} bit, {sp.nchannels} ch, "
           f"{sp.nframes / sp.framerate:.1f} s")
     if (sp.sampwidth, sp.nchannels) != (op.sampwidth, op.nchannels):
-        print("  format se razlikuje")
+        print("  format differs")
         return 1
     fb = sp.sampwidth * sp.nchannels
     bb = BLOCK * fb
@@ -43,11 +43,11 @@ def main():
     while pos != -1 and pos % fb:
         pos = out.find(src[:bb * 64], pos + 1)
     if pos == -1:
-        print("  početak izvora nije pronađen u snimku")
+        print("  start of the source not found in the recording")
         return 1
 
-    s = 0           # pozicija u izvoru (bajtovi)
-    o = pos         # pozicija u snimku (bajtovi)
+    s = 0           # position in the source (bytes)
+    o = pos         # position in the recording (bytes)
     matched = 0
     dropped_packets = 0
     bad = 0
@@ -56,7 +56,7 @@ def main():
         if src[s:s + bb] == blk:
             s += bb; o += bb; matched += BLOCK
             continue
-        # Da li je preskočen ceo broj paketa?
+        # Was a whole number of packets skipped?
         j = src.find(blk, s)
         while j != -1 and j % fb:
             j = src.find(blk, j + 1)
@@ -64,19 +64,19 @@ def main():
             dropped_packets += (j - s) // fb // packet
             s = j
             continue
-        # Kraj reprodukcije (tišina/stop) - snimak posle ovoga nije deo izvora.
+        # End of playback (silence/stop) - the recording after this is not part of the source.
         if not any(blk):
             break
         bad += 1
         if bad <= 5:
-            print(f"  RAZLIKA: blok snimka na frejmu {(o - pos) // fb} ne postoji u izvoru")
+            print(f"  DIFFERENCE: recording block at frame {(o - pos) // fb} does not exist in the source")
         s += bb; o += bb
         if bad > 50:
             break
 
     secs = matched / sp.framerate
-    print(f"  identično: {secs:.1f} s ({matched} frejmova), izmenjenih blokova: {bad}, "
-          f"izgubljenih USB paketa (emulator): {dropped_packets}")
+    print(f"  identical: {secs:.1f} s ({matched} frames), changed blocks: {bad},"
+          f"lost USB packets (emulator): {dropped_packets}")
     return 0 if bad == 0 and secs >= MIN_SECONDS else 1
 
 

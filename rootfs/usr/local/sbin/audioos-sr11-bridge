@@ -1,18 +1,18 @@
 #!/bin/bash
-# Audio$OS - izmenjeni UPnP/DLNA bridge za FiiO SR11 (squeeze2upnp + sr11_bridge.patch).
+# Audio$OS - modified UPnP/DLNA bridge for the FiiO SR11 (squeeze2upnp + sr11_bridge.patch).
 #
-#   audioos-sr11-bridge status   stanje (verzija plugina, koji program radi, SR11 opcije)
-#   sudo audioos-sr11-bridge     primeni (SR11_BRIDGE=on|off); LMS se restartuje samo ako
-#                                 nešto mora da se promeni
-#   audioos-sr11-bridge check    isto, bez restarta LMS-a (ExecStartPre LMS-a, pre starta bridge-a)
+#   audioos-sr11-bridge status   state (plugin version, which program runs, SR11 options)
+#   sudo audioos-sr11-bridge     apply (SR11_BRIDGE=on|off); LMS restarts only if
+#                                 something has to change
+#   audioos-sr11-bridge check    the same, without restarting LMS (LMS ExecStartPre, before the bridge starts)
 #
-# SR11_BRIDGE=on: program iz /usr/local/share/audioos/sr11bridge zamenjuje squeeze2upnp u
-# UPnPBridge pluginu - samo ako je plugin verzija na kojoj je bridge izgrađen (upnp_version);
-# original se čuva kao .orig. U upnpbridge.xml se u blok uređaja čiji naziv sadrži "SR11"
-# dodaju SR11 opcije koje nedostaju (sr11_xml.py; od postojećih se ispravlja samo raw_audio_format
-# sa "raw", sa kojim bridge pada, i "pcn" u codecs).
-# Pri svakom startu LMS-a provera se ponavlja, pa i posle ažuriranja plugina iste verzije.
-# SR11_BRIDGE=off: vraća se original plugina (SR11 opcije u XML-u original ignoriše).
+# SR11_BRIDGE=on: the program from /usr/local/share/audioos/sr11bridge replaces squeeze2upnp in
+# the UPnPBridge plugin - only if the plugin is the version the bridge was built for (upnp_version);
+# the original is kept as .orig. In upnpbridge.xml, the block of each device whose name contains "SR11"
+# gets the SR11 options it lacks (sr11_xml.py; of the existing ones only raw_audio_format
+# "raw", which crashes the bridge, and "pcn" in codecs are corrected).
+# The check repeats at every LMS start, so also after an update of the plugin to the same version.
+# SR11_BRIDGE=off: the plugin's original comes back (the original ignores the SR11 options in the XML).
 set -uo pipefail
 . /usr/local/lib/audioos/common.sh
 audioos_load_config
@@ -21,7 +21,7 @@ V=/usr/local/share/audioos/sr11bridge
 OURS=$V/squeeze2upnp-linux-x86_64-static
 PD=/var/lib/squeezeboxserver/cache/InstalledPlugins/Plugins/UPnPBridge
 XML=/var/lib/squeezeboxserver/prefs/upnpbridge.xml
-# Plugin podrazumevano pokreće squeeze2upnp-linux-x86_64; statički program radi pod oba imena.
+# By default the plugin starts squeeze2upnp-linux-x86_64; the static program works under both names.
 TARGETS=("$PD/Bin/squeeze2upnp-linux-x86_64" "$PD/Bin/squeeze2upnp-linux-x86_64-static")
 
 want_ver=$(sed -n 's/^upnp_version=//p' "$V/VERSION" 2>/dev/null)
@@ -29,7 +29,7 @@ ours_sum=$(sha256sum "$OURS" 2>/dev/null | cut -d' ' -f1)
 plugin_ver() { sed -n 's:.*<version>\([^<]*\)</version>.*:\1:p' "$PD/install.xml" 2>/dev/null | head -1; }
 sum() { sha256sum "$1" 2>/dev/null | cut -d' ' -f1; }
 
-# SR11 opcije: xml_state -> "missing" (SR11 nađen, fale opcije) | "ok" | "nosr11" | "noxml"
+# SR11 options: xml_state -> "missing" (SR11 found, options missing) | "ok" | "nosr11" | "noxml"
 xml_state() {
     [ -f "$XML" ] || { echo noxml; return; }
     local t; t=$(mktemp); cp "$XML" "$t"
@@ -40,7 +40,7 @@ xml_state() {
     rm -f "$t"
 }
 
-# Šta treba uraditi (prazno = ništa): bin, xml, restore
+# What has to be done (empty = nothing): bin, xml, restore
 plan() {
     local t need=""
     [ -f "$PD/install.xml" ] && [ -n "$ours_sum" ] || return 0
@@ -54,7 +54,7 @@ plan() {
     echo "$need"
 }
 
-# Zamena programa preko privremenog fajla i mv (radi i dok stari program radi - "text file busy").
+# Replace the program through a temporary file and mv (works while the old program runs too - "text file busy").
 put_bin() {
     cp "$1" "$2.new" && chown squeezeboxserver:nogroup "$2.new" && chmod 755 "$2.new" && mv -f "$2.new" "$2"
 }
@@ -75,7 +75,7 @@ do_changes() {
         python3 "$V/sr11_xml.py" "$XML" >/dev/null 2>&1
         chown squeezeboxserver:nogroup "$XML"
         log "$(M "SR11 options added to" "SR11 opcije dodate u") $XML"
-        # Najviše 3 rezervne kopije.
+        # At most 3 backup copies.
         ls -1t "$XML".bak-* 2>/dev/null | tail -n +4 | xargs -r rm -f
     fi
     if [[ $need == *restore* ]]; then
@@ -131,7 +131,7 @@ case "${1:-apply}" in
         fi
         running=no
         systemctl is-active --quiet "$LMS_SERVICE" && { running=yes; systemctl stop "$LMS_SERVICE"; }
-        # Bridge pri gašenju upisuje upnpbridge.xml (autosave) - plan ponovo, posle gašenja.
+        # The bridge writes upnpbridge.xml when it shuts down (autosave) - plan again, after the shutdown.
         need=$(plan)
         [ -n "$need" ] && do_changes "$need"
         [ "$running" = yes ] && systemctl start "$LMS_SERVICE"

@@ -1,15 +1,15 @@
 #!/bin/bash
-# Audio$OS - pravi instalacioni ISO (UEFI + BIOS, USB ili DVD).
-# Pokreće se u WSL2 Debian kao root:
+# Audio$OS - builds the installation ISO (UEFI + BIOS, USB or DVD).
+# Runs in WSL2 Debian as root:
 #
 #   wsl -d Debian -u root -- bash /mnt/c/AI/AudioOS/build/build-iso.sh
 #
-# Promenljive:
-#   SSH_KEY_FILE   (opciono) javni SSH ključ koji se ugrađuje u ISO - dobija ga svako ko
-#                  instalira sa tog ISO-a; bez njega: podrazumevana lozinka audio/audio
-#   INSTALL_CONF   install.conf za automatsku instalaciju (samo za testiranje!)
-#   OUT            izlazni folder (podrazumevano <repo>/out)
-#   WORK           radni folder (podrazumevano /var/tmp/audioos-iso)
+# Variables:
+#   SSH_KEY_FILE   (optional) public SSH key built into the ISO - everyone who installs
+#                  from that ISO gets it; without it: default password audio/audio
+#   INSTALL_CONF   install.conf for an automatic install (for testing only!)
+#   OUT            output folder (default <repo>/out)
+#   WORK           work folder (default /var/tmp/audioos-iso)
 set -euo pipefail
 REPO=$(cd "$(dirname "$0")/.." && pwd)
 WORK=${WORK:-/var/tmp/audioos-iso}
@@ -39,7 +39,7 @@ mmdebstrap --variant=minbase --components="main contrib non-free-firmware" \
     trixie "$WORK/root" "$MIRROR" > "$WORK/mmdebstrap.log" 2>&1 \
     || { tail -40 "$WORK/mmdebstrap.log"; exit 1; }
 [ -x "$WORK/root/usr/local/sbin/audioos-install" ] && [ -e "$WORK/root/vmlinuz" ] \
-    || { tail -40 "$WORK/mmdebstrap.log"; echo "provision nije uspeo"; exit 1; }
+    || { tail -40 "$WORK/mmdebstrap.log"; echo "provision failed"; exit 1; }
 
 echo "--- squashfs ---"
 cp -L "$WORK/root/vmlinuz" "$WORK/iso/live/vmlinuz"
@@ -49,7 +49,7 @@ mksquashfs "$WORK/root" "$WORK/iso/live/filesystem.squashfs" -comp zstd -Xcompre
 echo "$VERSION" > "$WORK/iso/audioos/version"
 if [ -n "${SSH_KEY_FILE:-}" ]; then
     cp "$SSH_KEY_FILE" "$WORK/iso/audioos/authorized_keys"
-    echo "SSH ključ ugrađen: $(cut -c1-40 "$SSH_KEY_FILE")..."
+    echo "SSH key built in: $(cut -c1-40 "$SSH_KEY_FILE")..."
 fi
 [ -n "${INSTALL_CONF:-}" ] && cp "$INSTALL_CONF" "$WORK/iso/audioos/install.conf"
 

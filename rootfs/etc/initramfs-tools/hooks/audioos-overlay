@@ -1,5 +1,5 @@
 #!/bin/sh
-# Audio$OS - overlay modul u initramfs (za read-only root).
+# Audio$OS - overlay module in the initramfs (for the read-only root).
 PREREQ=""
 prereqs() { echo "$PREREQ"; }
 case "$1" in prereqs) prereqs; exit 0 ;; esac

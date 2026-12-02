@@ -1,19 +1,19 @@
 #!/bin/bash
-# Audio$OS - instalira LMS plugine iz zvaničnog LMS repozitorijuma i dodatnih repozitorijuma
-# (LMS_EXTRA_REPOS), isto kao LMS plugin manager: zip (provera SHA1) ->
-# cache/InstalledPlugins/Plugins/<Ime>, i upis u prefs/plugin/extensions.prefs (plugin i
-# dodatni repozitorijumi) - LMS ih posle sam ažurira (Podešavanja -> Plugins).
+# Audio$OS - installs LMS plugins from the official LMS repository and extra repositories
+# (LMS_EXTRA_REPOS), the same way as the LMS plugin manager: zip (SHA1 check) ->
+# cache/InstalledPlugins/Plugins/<Name>, and an entry in prefs/plugin/extensions.prefs (plugin and
+# extra repositories) - LMS then updates them itself (Settings -> Plugins).
 #
-#   sudo audioos-lms-plugins            instalira plugine iz LMS_PLUGINS koji nedostaju
-#   sudo audioos-lms-plugins Ime ...    instalira navedene plugine
-#   audioos-lms-plugins --list          stanje plugina iz LMS_PLUGINS
+#   sudo audioos-lms-plugins            installs the plugins from LMS_PLUGINS that are missing
+#   sudo audioos-lms-plugins Name ...   installs the named plugins
+#   audioos-lms-plugins --list          state of the plugins from LMS_PLUGINS
 #
-# Koristi ga provision.sh (ISO, bez pokrenutog LMS-a); na živom sistemu zaustavlja i
-# ponovo pokreće LMS. LMS podaci su na /data, pa plugini ostaju i sa read-only root-om.
-# Material Skin postaje podrazumevani skin ako skin još nije izabran (Default).
-# Ručna kopija plugina sa liste u Plugins/ (stari ISO: AudioCD, AudioIn, Unified Music) se ne računa
-# kao instalirana: zamenjuje je verzija iz repozitorijuma (LMS ručnu kopiju ne ažurira).
-# LMS_PLUGINS_AUTO_UPDATE (on/off) se upisuje u LMS (automatsko ažuriranje plugina).
+# Used by provision.sh (ISO, LMS not running); on a live system it stops and
+# starts LMS again. LMS data is on /data, so the plugins stay with a read-only root too.
+# Material Skin becomes the default skin if no skin has been chosen yet (Default).
+# A manual copy of a listed plugin in Plugins/ (old ISO: AudioCD, AudioIn, Unified Music) does not count
+# as installed: the version from the repository replaces it (LMS does not update a manual copy).
+# LMS_PLUGINS_AUTO_UPDATE (on/off) is written to LMS (automatic plugin updates).
 set -euo pipefail
 . /usr/local/lib/audioos/common.sh
 audioos_load_config
@@ -63,8 +63,8 @@ for r in "${EXTRA_REPOS[@]}"; do
     else log "$(M "cannot download plugin repository" "ne mogu da preuzmem repozitorijum plugina"): $r"; fi
 done
 
-# Izbor stavke iz svih repozitorijuma (ime, LMS verzija u opsegu minTarget/maxTarget, bez
-# posebnog target-a, najnovija verzija) -> url sha verzija
+# Picks an entry from all repositories (name, LMS version within minTarget/maxTarget, no
+# special target, newest version) -> url sha version
 pick() {
     python3 - "$1" "$lms_ver" "${repo_files[@]}" <<'PY'
 import sys, xml.etree.ElementTree as ET
@@ -88,7 +88,7 @@ for p in plugins:
         continue
     if best is None or v(p.get('version', '0')) > v(best.get('version', '0')):
         best = p
-# url i sha su atributi (zvanični repozitorijum) ili elementi <url>/<sha> (npr. Cast Now Playing)
+# url and sha are attributes (official repository) or <url>/<sha> elements (e.g. Cast Now Playing)
 def field(p, k):
     return p.get(k) or (p.findtext(k) or '').strip()
 if best is not None and field(best, 'url'):
@@ -96,7 +96,7 @@ if best is not None and field(best, 'url'):
 PY
 }
 
-# Raspakivanje kao LMS: bez prefiksa "Plugins/<Ime>/" ili "<Ime>/" ako ga zip ima.
+# Unpacking like LMS: without the "Plugins/<Name>/" or "<Name>/" prefix if the zip has one.
 extract() {
     python3 - "$1" "$2" "$3" <<'PY'
 import sys, zipfile, os
@@ -126,9 +126,9 @@ for n in names:
 PY
 }
 
-# Programi za druge platforme (UPnPBridge, CastBridge, YouTube nose ih za sve: Windows, macOS,
-# FreeBSD, ARM...) se brišu - na x86_64 Linux-u se koriste samo *-linux-x86_64(-static),
-# yt-dlp_linux i yt-dlp. Ušteda oko 450 MB. Ažuriranje plugina iz LMS-a vraća ceo plugin.
+# Programs for other platforms (UPnPBridge, CastBridge, YouTube carry them for all: Windows, macOS,
+# FreeBSD, ARM...) are deleted - on x86_64 Linux only *-linux-x86_64(-static),
+# yt-dlp_linux and yt-dlp are used. Saves about 450 MB. A plugin update from LMS brings back the whole plugin.
 prune_bin() {
     local d=$1 f n=0
     [ -d "$d" ] && [ "$(uname -m)" = x86_64 ] || return 0
@@ -164,7 +164,7 @@ for p in "${todo[@]}"; do
 done
 [ ${#ok[@]} -gt 0 ] || die "$(M "no plugin was installed" "nijedan plugin nije instaliran")"
 
-# Na živom sistemu LMS mora da stoji dok se menjaju plugini i prefs (pri gašenju upisuje prefs).
+# On a live system LMS must be stopped while the plugins and prefs change (it writes prefs when it shuts down).
 running=no
 if systemctl is-active --quiet "$LMS_SERVICE" 2>/dev/null; then
     running=yes
@@ -172,12 +172,12 @@ if systemctl is-active --quiet "$LMS_SERVICE" 2>/dev/null; then
 fi
 mkdir -p "$INSTALLED" "$(dirname "$EXT_PREFS")"
 for p in "${ok[@]}"; do
-    rm -rf "${INSTALLED:?}/$p" "${MANUAL:?}/$p"    # ručna kopija bi zasenila verziju koju LMS ažurira
+    rm -rf "${INSTALLED:?}/$p" "${MANUAL:?}/$p"    # a manual copy would shadow the version LMS updates
     mv "$tmp/new/$p" "$INSTALLED/$p"
 done
 
-# extensions.prefs: "plugin:" spisak plugina koje LMS vodi kao instalirane iz repozitorijuma i
-# "repos:" dodatni repozitorijumi (LMS iz njih ažurira plugine kao Cast Now Playing).
+# extensions.prefs: "plugin:" the list of plugins LMS treats as installed from a repository and
+# "repos:" extra repositories (LMS updates plugins like Cast Now Playing from them).
 python3 - "$EXT_PREFS" "${EXTRA_REPOS[*]}" "${LMS_PLUGINS_AUTO_UPDATE:-}" "${ok[@]}" <<'PY'
 import sys, os, re
 path, extra, auto, names = sys.argv[1], sys.argv[2].split(), sys.argv[3], sys.argv[4:]
@@ -201,7 +201,7 @@ if start is None:
 else:
     lines[start:end] = block
 
-# repos: postojeći (u jednoj liniji "[...]" ili kao "- url" ispod) + dodatni, bez duplikata
+# repos: the existing ones (on one line "[...]" or as "- url" below) + the extra ones, no duplicates
 if extra:
     start = end = None
     for i, l in enumerate(lines):
@@ -225,7 +225,7 @@ if extra:
     else:
         lines[start:end] = block
 
-# auto: automatsko ažuriranje plugina (LMS_PLUGINS_AUTO_UPDATE on/off; prazno = ne dira se)
+# auto: automatic plugin updates (LMS_PLUGINS_AUTO_UPDATE on/off; empty = left alone)
 if auto in ('on', 'off'):
     val = "auto: '1'" if auto == 'on' else 'auto: 0'
     for i, l in enumerate(lines):
@@ -237,7 +237,7 @@ if auto in ('on', 'off'):
 open(path, 'w').write('\n'.join(lines) + '\n')
 PY
 
-# Material Skin kao podrazumevani web skin (ako skin nije izabran: nema ga ili je Default).
+# Material Skin as the default web skin (if no skin has been chosen: missing or Default).
 if printf '%s\n' "${ok[@]}" | grep -qx MaterialSkin && [ -f "$SERVER_PREFS" ]; then
     if grep -qE "^skin: *['\"]?Default['\"]? *$" "$SERVER_PREFS"; then
         sed -i -E "s/^skin: *['\"]?Default['\"]? *$/skin: material/" "$SERVER_PREFS"
@@ -245,9 +245,9 @@ if printf '%s\n' "${ok[@]}" | grep -qx MaterialSkin && [ -f "$SERVER_PREFS" ]; t
         echo "skin: material" >> "$SERVER_PREFS"
     fi
 fi
-# Material: podrazumevana podešavanja na serveru (isto što i Interface -> "Save as default"),
-# važe za svaki pregledač koji ih još nema: tehnički podaci (format, bitovi, frekvencija)
-# na Now Playing ekranu i u listama. Postojeći "defaults" se ne dira.
+# Material: default settings on the server (the same as Interface -> "Save as default"),
+# valid for every browser that does not have them yet: technical details (format, bits, rate)
+# on the Now Playing screen and in lists. Existing "defaults" are left alone.
 MATERIAL_PREFS=$LMS_DIR/prefs/plugin/material-skin.prefs
 if printf '%s\n' "${ok[@]}" | grep -qx MaterialSkin && ! grep -q '^defaults:' "$MATERIAL_PREFS" 2>/dev/null; then
     [ -s "$MATERIAL_PREFS" ] || echo '---' > "$MATERIAL_PREFS"

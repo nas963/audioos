@@ -1,19 +1,19 @@
 #!/bin/bash
-# Audio$OS - dodaje VU metar na vec instaliran sistem (bez novog ISO-a):
-#   VU_METER podesavanje i -v za squeezelite (audioos-dac-detect, audioos-apply, setup, defaults.conf),
-#   servis vumeterd (vendor/vumeter) sa python3-numpy (spektar) i plugin VU Meter iz repozitorijuma; Waveform i Cast Now Playing se
-#   osvezavaju na poslednju verziju iz svojih repozitorijuma. Moze da se pokrene ponovo posle novog izdanja.
+# Audio$OS - adds the VU meter to an already installed system (without a new ISO):
+#   the VU_METER setting and -v for squeezelite (audioos-dac-detect, audioos-apply, setup, defaults.conf),
+#   the vumeterd service (vendor/vumeter) with python3-numpy (spectrum) and the VU Meter plugin from its repository; Waveform and Cast Now Playing are
+#   updated to the latest version from their repositories. Can be run again after a new release.
 #
-#   scp -r <AudioOS repo> na server, pa:  sudo bash tools/upgrade-vumeter.sh
+#   scp -r <AudioOS repo> to the server, then:  sudo bash tools/upgrade-vumeter.sh
 #
-# Sa read-only root-om fajlovi se upisuju i u pravi root (audioos-rw), pa vaze i posle restarta; sve radi
-# odmah, bez restarta. Pri tome se restartuju plejeri (squeezelite dobija -v) i LMS.
+# With a read-only root the files are also written to the real root (audioos-rw), so they hold after a restart; everything works
+# at once, without a restart. The players (squeezelite gets -v) and LMS are restarted along the way.
 set -euo pipefail
 SRC=$(cd "$(dirname "$0")/.." && pwd)
-[ "$(id -u)" -eq 0 ] || { echo "Pokreni sa sudo: sudo bash $0"; exit 1; }
+[ "$(id -u)" -eq 0 ] || { echo "Run with sudo: sudo bash $0"; exit 1; }
 . /usr/local/lib/audioos/common.sh
 
-# fajlovi idu preko /run (vidi se i u chroot-u pravog root-a)
+# the files go through /run (visible in the chroot of the real root too)
 ST=/run/audioos-vu-upgrade
 rm -rf "$ST"; mkdir -p "$ST"
 R=$SRC/rootfs
@@ -35,7 +35,7 @@ cat > /etc/systemd/system/vumeterd.service.d/audioos.conf <<'UNIT'
 After=audioos-detect.service lyrionmusicserver.service
 
 [Service]
-# VU_METER=off u audioos.conf: servis se ne pokreće (audioos-apply ga restartuje pri promeni)
+# VU_METER=off in audioos.conf: the service does not start (audioos-apply restarts it on a change)
 ExecCondition=+/bin/sh -c '! grep -qE "^VU_METER=.?off" /etc/audioos/audioos.conf 2>/dev/null'
 UNIT
 install -D -m 644 "$ST/VERSION" /usr/local/share/audioos/vumeter.version
@@ -52,16 +52,16 @@ if overlay_active; then
     echo "== pravi root (trajno)"
     in_lower /bin/bash "$ST/install.sh"
 fi
-echo "== sistem koji radi"
+echo "== the running system"
 /bin/bash "$ST/install.sh"
 systemctl daemon-reload
 
-echo "== plugini: VU Meter, Waveform i Cast Now Playing (poslednja verzija)"
+echo "== plugins: VU Meter, Waveform and Cast Now Playing (latest version)"
 P=/var/lib/squeezeboxserver/cache/InstalledPlugins/Plugins
 rm -rf "$P/VUMeter" "$P/Waveform" "$P/CastNowPlaying"
 /usr/local/sbin/audioos-lms-plugins VUMeter Waveform CastNowPlaying
 
-echo "== primena (plejeri dobijaju -v, servis vumeterd)"
+echo "== apply (the players get -v, the vumeterd service)"
 /usr/local/sbin/audioos-apply
 sleep 5
 systemctl is-active vumeterd && curl -s -m 5 http://127.0.0.1:9095/players; echo

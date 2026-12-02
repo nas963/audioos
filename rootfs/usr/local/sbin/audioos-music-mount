@@ -1,19 +1,19 @@
 #!/bin/bash
-# Audio$OS - montiranje muzike na $MUSIC_DIR: mrežni folder (MUSIC_SHARE) ili disk (MUSIC_AUTO=yes,
-# kad profil ne zadaje disk). Pokreće ga audioos-music.service pri bootu i udev kad
-# se disk uključi ili isključi.
-#   Bira najveću particiju sa ext4/ext3/xfs/btrfs/exfat/ntfs koja nije na sistemskom disku.
-#   exFAT/NTFS se montiraju kao nobody (svi mogu da pišu, kao Samba guest).
-#   Ručni izbor: MUSIC_DEV=UUID=... ili LABEL=... u /etc/audioos/audioos.conf.
+# Audio$OS - mounts the music on $MUSIC_DIR: a network folder (MUSIC_SHARE) or a disk (MUSIC_AUTO=yes,
+# when the profile does not name a disk). Started by audioos-music.service at boot and by udev when
+# a disk is plugged in or out.
+#   Picks the largest ext4/ext3/xfs/btrfs/exfat/ntfs partition that is not on the system disk.
+#   exFAT/NTFS are mounted as nobody (everyone can write, like a Samba guest).
+#   Manual choice: MUSIC_DEV=UUID=... or LABEL=... in /etc/audioos/audioos.conf.
 set -u
 . /usr/local/lib/audioos/common.sh
 audioos_load_config
 mkdir -p "$MUSIC_DIR" "$AUDIOOS_RUN"
 
-# Mrežni folder (MUSIC_SHARE=//server/deljenje): montira se umesto diska, samo za čitanje;
-# sa MUSIC_SHARE_WRITE=yes i za pisanje (CD/AudioIn plugin: "Premesti u biblioteku"; server mora
-# da dozvoli pisanje tom korisniku ili guest-u). Isti folder u drugom modu (ro/rw) se ponovo montira.
-# Pri bootu mreža možda još nije spremna - pokušava se do 60 s.
+# Network folder (MUSIC_SHARE=//server/share): mounted instead of a disk, read-only;
+# with MUSIC_SHARE_WRITE=yes also writable (CD/AudioIn plugin: "Move to library"; the server must
+# allow writing for that user or for guest). The same folder in another mode (ro/rw) is mounted again.
+# At boot the network may not be ready yet - it keeps trying for up to 60 s.
 if [ -n "${MUSIC_SHARE:-}" ]; then
     mode=ro; [ "${MUSIC_SHARE_WRITE:-no}" = yes ] && mode=rw
     cur=$(findmnt -no SOURCE --mountpoint "$MUSIC_DIR" 2>/dev/null | head -1)
@@ -26,8 +26,8 @@ if [ -n "${MUSIC_SHARE:-}" ]; then
     else
         opts="ro,iocharset=utf8,file_mode=0444,dir_mode=0555,noperm"
     fi
-    # Guest za pisanje: prvo prijava imenom "guest" sa praznom lozinkom. Opcija guest (sec=none) je anonimna
-    # prijava; Samba tu ne priznaje vlasnistvo, pa u folder koji je sam napravio ne moze da upise fajl.
+    # Guest with writing: first a login with the name "guest" and an empty password. The guest option (sec=none) is an anonymous
+    # login; Samba does not recognize ownership there, so it cannot write a file into a folder it created itself.
     if [ -s "$cred" ]; then auths=("credentials=$cred")
     elif [ $mode = rw ]; then auths=("username=guest,password=" guest)
     else auths=(guest); fi
@@ -52,7 +52,7 @@ fi
 
 [ "${MUSIC_AUTO:-no}" = yes ] || exit 0
 
-# Disk je izvađen, a mount je ostao: skloni ga.
+# The disk was removed, but the mount stayed: take it away.
 if mountpoint -q "$MUSIC_DIR"; then
     src=$(findmnt -no SOURCE "$MUSIC_DIR")
     if [ -b "$src" ]; then exit 0; fi
@@ -61,7 +61,7 @@ if mountpoint -q "$MUSIC_DIR"; then
     rm -f "$AUDIOOS_RUN/music.env"
 fi
 
-# Diskovi sistema (root, /data, EFI, live medij) se preskaču.
+# System disks (root, /data, EFI, live medium) are skipped.
 sys_disks=" "
 for m in / /data /boot/efi "$AUDIOOS_LOWER" /run/live/medium; do
     s=$(findmnt -no SOURCE "$m" 2>/dev/null) || continue
@@ -88,7 +88,7 @@ pick() {
     done | sort -rn | head -1 | cut -f2-
 }
 
-# USB diskovima treba par sekundi posle boota.
+# USB disks need a few seconds after boot.
 dev=""
 for _ in $(seq 1 15); do
     IFS=$'\t' read -r dev fs < <(pick) || true
@@ -104,7 +104,7 @@ case "$fs" in
     *)     opts=(-o noatime) ;;
 esac
 if ! mount "${opts[@]}" "$dev" "$MUSIC_DIR"; then
-    # NTFS koji Windows nije uredno zatvorio ntfs3 ne otvara za pisanje - bar za čitanje.
+    # An NTFS that Windows did not close cleanly is not opened for writing by ntfs3 - at least read-only.
     [ "$fs" = ntfs ] && mount -t ntfs3 -o ro,noatime,uid=65534,gid=65534,umask=000 "$dev" "$MUSIC_DIR" \
         && log "$(M "NTFS mounted read-only (run chkdsk in Windows)" "NTFS montiran samo za čitanje (u Windows-u pokreni chkdsk)")" \
         || { log "$(M "mounting failed" "montiranje nije uspelo"): $dev ($fs)"; exit 0; }
@@ -112,7 +112,7 @@ fi
 log "$(M "music disk" "disk sa muzikom"): $dev ($fs) -> $MUSIC_DIR"
 printf 'MUSIC_DEV_FOUND=%s\nMUSIC_FS=%s\n' "$dev" "$fs" > "$AUDIOOS_RUN/music.env"
 
-# Disk uključen posle starta LMS-a: neka LMS ponovo pregleda biblioteku.
+# Disk plugged in after LMS started: let LMS scan the library again.
 if systemctl is-active --quiet "$LMS_SERVICE" && lms_up; then
     lms_rpc "" '["rescan"]' >/dev/null
 fi

@@ -1,21 +1,21 @@
 #!/bin/bash
-# Audio$OS - pokreće test VM u pozadini.
-#   BOOT=kernel (podrazumevano)  root.img iz make-image.sh, kernel direktno
-#   BOOT=disk                    target.img instaliran iz ISO-a, UEFI (OVMF) + GRUB
+# Audio$OS - starts the test VM in the background.
+#   BOOT=kernel (default)        root.img from make-image.sh, kernel directly
+#   BOOT=disk                    target.img installed from the ISO, UEFI (OVMF) + GRUB
 #   SSH:  ssh -i $WORK/id_test -p 2222 audio@127.0.0.1
 #   LMS:  http://127.0.0.1:9000
-# USB DAC je emuliran (QEMU usb-audio, 48 kHz/16 bit); sve što "svira" upisuje se u
-# $WORK/dac-out.wav, bez mešanja i promene jačine (mixing-engine=off). Drugi DAC (DAC2_CARD):
+# The USB DAC is emulated (QEMU usb-audio, 48 kHz/16 bit); everything that "plays" is written to
+# $WORK/dac-out.wav, without mixing or volume changes (mixing-engine=off). Second DAC (DAC2_CARD):
 # $WORK/dac2-out.wav.
 set -euo pipefail
 WORK=${WORK:-/var/tmp/audioos-test}
 BOOT=${BOOT:-kernel}
-SMP=${SMP:-4}   # npr. 4,sockets=1,cores=2,threads=2 = procesor sa Hyper-Threading-om
-# FIRMWARE=bios: boot sa diska bez UEFI-ja, SATA disk i e1000 mreža (kao VMware VM)
+SMP=${SMP:-4}   # e.g. 4,sockets=1,cores=2,threads=2 = a processor with Hyper-Threading
+# FIRMWARE=bios: boot from the disk without UEFI, SATA disk and e1000 network (like a VMware VM)
 FIRMWARE=${FIRMWARE:-uefi}
 NIC=virtio-net-pci; [ "$FIRMWARE" = bios ] && NIC=e1000
 cd "$WORK"
-[ -f pid ] && kill -0 "$(cat pid)" 2>/dev/null && { echo "VM već radi (pid $(cat pid))"; exit 0; }
+[ -f pid ] && kill -0 "$(cat pid)" 2>/dev/null && { echo "VM already running (pid $(cat pid))"; exit 0; }
 rm -f dac-out.wav dac2-out.wav console.log
 
 if [ "$BOOT" = disk ] && [ "$FIRMWARE" = bios ]; then

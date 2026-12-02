@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-# Audio$OS - Mac mini 2011-2014: Apple Remote (ugrađen IR prijemnik) upravlja lokalnim plejerom.
-# Pokreće ga macmini-ir.sh:  macmini-ir.py <1|2|auto> <MAC plejera 1> <MAC plejera 2> <en|sr>
-# Tastere daje kernel drajver hid-appleir (ulazni uređaj USB 05ac:8240-8243/1440); uređaj se
-# zauzima (EVIOCGRAB), da tasteri ne idu i u konzolu. Komande idu LMS-u preko JSON-RPC-a.
-# Radi i telefon sa IR odašiljačem, sa profilom "Apple TV" / "Apple Remote" u aplikaciji.
+# Audio$OS - Mac mini 2011-2014: the Apple Remote (built-in IR receiver) controls a local player.
+# Started by macmini-ir.sh:  macmini-ir.py <1|2|auto> <MAC of player 1> <MAC of player 2> <en|sr>
+# The keys come from the kernel driver hid-appleir (input device USB 05ac:8240-8243/1440); the device
+# is grabbed (EVIOCGRAB), so the keys do not also go to the console. Commands go to LMS over JSON-RPC.
+# A phone with an IR blaster works too, with the "Apple TV" / "Apple Remote" profile in its app.
 import fcntl
 import json
 import os
@@ -20,8 +20,8 @@ EV_FMT = 'llHHi'                      # struct input_event (64-bit)
 EV_SIZE = struct.calcsize(EV_FMT)
 EV_KEY = 1
 
-# Kodovi tastera (linux/input-event-codes.h) -> radnja.
-# Beli Apple Remote: centar = PLAYPAUSE. Aluminijumski: centar = ENTER, Play/Pause = PLAYPAUSE.
+# Key codes (linux/input-event-codes.h) -> action.
+# White Apple Remote: center = PLAYPAUSE. Aluminum: center = ENTER, Play/Pause = PLAYPAUSE.
 KEYS = {
     164: 'playpause',  # KEY_PLAYPAUSE
     28: 'playpause',   # KEY_ENTER
@@ -36,8 +36,8 @@ KEYS = {
     139: 'stop',       # KEY_MENU
     166: 'stop',       # KEY_STOPCD
 }
-# Držanje tastera: drajver ponavlja pritisak (~110 ms). Jačina se menja dok se drži, ostali
-# tasteri reaguju samo jednom po pritisku.
+# Holding a key: the driver repeats the press (~110 ms). The volume changes while it is held, the other
+# keys react only once per press.
 REPEAT_OK = {'volup', 'voldown'}
 REPEAT_GAP = 0.35
 VOL_STEP = 3
@@ -60,7 +60,7 @@ def rpc(player, cmd):
     try:
         with urllib.request.urlopen(req, timeout=5) as r:
             return json.load(r).get('result') or {}
-    except Exception as e:  # LMS još ne radi, restartuje se...
+    except Exception as e:  # LMS is not up yet, restarting...
         log(M('LMS not responding', 'LMS ne odgovara') + ': %s' % e)
         return None
 
@@ -95,7 +95,7 @@ def act(action):
     elif action == 'stop':
         cmd = ['stop']
     else:
-        # Fiksna jačina 100% (bit-perfect, digitalVolumeControl 0): jačina se ne menja.
+        # Fixed volume 100% (bit-perfect, digitalVolumeControl 0): the volume does not change.
         if (rpc(m, ['playerpref', 'digitalVolumeControl', '?']) or {}).get('_p2') == '0':
             log(M('volume is fixed at 100%% (bit-perfect) on %s, ignored',
                   'jačina je fiksna 100%% (bit-perfect) na %s, preskočeno') % m)

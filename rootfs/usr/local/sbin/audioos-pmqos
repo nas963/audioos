@@ -1,6 +1,6 @@
 #!/bin/bash
-# Audio$OS - drži ograničenje latencije buđenja CPU-a (C-stanja) dok servis radi.
-# Kernel poštuje vrednost dok je /dev/cpu_dma_latency otvoren.
+# Audio$OS - holds a CPU wakeup latency limit (C-states) while the service runs.
+# The kernel honors the value while /dev/cpu_dma_latency is open.
 . /usr/local/lib/audioos/common.sh
 audioos_load_config
 if [ "$PMQOS_LATENCY_US" = off ]; then

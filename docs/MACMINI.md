@@ -1,140 +1,140 @@
-# Audio$OS na Mac mini-ju (Intel)
+# Audio$OS on a Mac mini (Intel)
 
-Profil `macmini` je opšti: radi na svakom Mac mini-ju sa Intel procesorom, bez izmena.
+The `macmini` profile is general: it works on every Mac mini with an Intel processor, without changes.
 
-| Model | Identifikator | Procesor (i5) | Napomena |
+| Model | Identifier | Processor (i5) | Note |
 |---|---|---|---|
-| Mid 2011 | Macmini5,1 / 5,2 | i5-2415M / i5-2520M, 2 jezgra / 4 niti | USB 2.0; 5,2 ima AMD Radeon (isključen) |
-| Late 2012 | Macmini6,1 / 6,2 | i5-3210M, 2 jezgra / 4 niti | USB 3.0 |
-| Late 2014 | Macmini7,1 | i5-4260U / 4278U / 4308U, 2 jezgra / 4 niti | USB 3.0 |
-| 2018 | Macmini8,1 | i5-8500B, 6 jezgara | T2 čip: vidi [Mac mini 2018](#mac-mini-2018-t2) |
+| Mid 2011 | Macmini5,1 / 5,2 | i5-2415M / i5-2520M, 2 cores / 4 threads | USB 2.0; 5,2 has an AMD Radeon (turned off) |
+| Late 2012 | Macmini6,1 / 6,2 | i5-3210M, 2 cores / 4 threads | USB 3.0 |
+| Late 2014 | Macmini7,1 | i5-4260U / 4278U / 4308U, 2 cores / 4 threads | USB 3.0 |
+| 2018 | Macmini8,1 | i5-8500B, 6 cores | T2 chip: see [Mac mini 2018](#mac-mini-2018-t2) |
 
-Mac mini sa Apple Silicon procesorom (M1 i noviji) **nije podržan**, jer je Audio$OS samo
-za x86_64. Stariji modeli (2010 i ranije, Core 2 Duo) nisu probani.
+A Mac mini with an Apple Silicon processor (M1 and newer) **is not supported**, because Audio$OS is
+x86_64 only. Older models (2010 and earlier, Core 2 Duo) have not been tried.
 
-## Šta profil radi
+## What the profile does
 
 | | |
 |---|---|
-| Mreža | DHCP. Broadcom gigabitni Ethernet (tg3) radi bez dodatnog firmware-a. Wi-Fi je isključen; server radi preko kabla. |
-| Disk sa muzikom | Bira se automatski: najveći disk sa ext4, xfs, btrfs, exFAT ili NTFS koji nije sistemski (USB). Montira se na `/music` pri svakom bootu, kao i kad se uključi kasnije. Isto kao [NUC](NUC.md#disk-sa-muzikom). |
-| Zvuk | Samo USB DAC. Zvuk na ploči (i optički izlaz na 3.5 mm priključku) i HDMI zvuk su isključeni. |
-| Izolovano jezgro | Celo fizičko jezgro samo za reprodukciju. Na i5 sa 2 jezgra / 4 niti: CPU 1 + 3 za zvuk, 0 + 2 za ostatak sistema. |
-| Paljenje posle nestanka struje | Uključeno (2011–2014). Vidi [ispod](#paljenje-posle-nestanka-struje). |
-| Ventilator | Upravlja SMC Mac-a sam, kao i pod macOS-om. Nije potreban dodatni program. |
-| Daljinski | Apple Remote preko ugrađenog IR prijemnika (2011–2014), podrazumevano isključen. Vidi [ispod](#daljinski-apple-remote). |
-| Isključeno | Wi-Fi, Bluetooth, čitač SD kartica, FireWire, Intel ME interfejs, AMD grafika (Mid 2011 sa Radeon HD 6630M) |
-| Samba | Deljenja `Muzika` (`/music`) i `CD-Rips` (`/data/CD-Rips`), bez lozinke |
-| LMS | Biblioteka je `/music` |
+| Network | DHCP. Broadcom gigabit Ethernet (tg3) works without extra firmware. Wi-Fi is off; the server uses a cable. |
+| Music disk | Chosen automatically: the largest disk with ext4, xfs, btrfs, exFAT or NTFS that is not the system disk (USB). Mounted on `/music` at every boot, and also when it is plugged in later. The same as on the [NUC](NUC.md#music-disk). |
+| Sound | USB DAC only. Onboard sound (and the optical output on the 3.5 mm jack) and HDMI sound are off. |
+| Isolated core | A whole physical core just for playback. On an i5 with 2 cores / 4 threads: CPU 1 + 3 for sound, 0 + 2 for the rest of the system. |
+| Power on after a power failure | On (2011-2014). See [below](#power-on-after-a-power-failure). |
+| Fan | Controlled by the Mac's SMC by itself, as under macOS. No extra program needed. |
+| Remote | Apple Remote through the built-in IR receiver (2011-2014), off by default. See [below](#remote-apple-remote). |
+| Turned off | Wi-Fi, Bluetooth, SD card reader, FireWire, Intel ME interface, AMD graphics (Mid 2011 with Radeon HD 6630M) |
+| Samba | Shares `Muzika` (`/music`) and `CD-Rips` (`/data/CD-Rips`), without a password |
+| LMS | The library is `/music` |
 
-USB portovi: Mac mini ima 4. Dva su za ASUS USB CD, a dva za DAC i USB→S/PDIF konverter
-(`setup` → DAC 2).
+USB ports: the Mac mini has 4. Two are for an ASUS USB CD drive, and two for the DAC and a
+USB -> S/PDIF converter (`setup` -> DAC 2).
 
-Na Mid 2011 (samo USB 2.0) portovi su podeljeni na dva USB kontrolera. DAC je najbolje
-staviti na kontroler na kome nisu CD čitači ni USB disk sa muzikom. Kad se ripuje ili
-skenira biblioteka, oni troše propusni opseg kontrolera, pa zvuk može da zastane.
-`audioos-status` u delu DAC pokazuje koji USB diskovi i CD čitači dele kontroler sa DAC-om
-i upozorava ako postoji drugi kontroler na koji se mogu premestiti. Koji port je na kom
-kontroleru vidi se i sa `lsusb -t` (broj „Bus").
+On the Mid 2011 (USB 2.0 only) the ports are split between two USB controllers. The DAC is best
+put on a controller that has neither the CD drives nor the USB music disk. When ripping or
+scanning the library, those use up the controller's bandwidth, so the sound can stall.
+`audioos-status`, in its DAC part, shows which USB disks and CD drives share the controller with
+the DAC, and warns if there is another controller they can be moved to. Which port is on which
+controller can also be seen with `lsusb -t` (the "Bus" number).
 
-Na Late 2012 Linux sva 4 spoljna porta stavlja na USB 3.0 kontroler (`00:14.0`), pa su DAC-ovi
-i CD na istom kontroleru i istom prekidu (na izolovanom jezgru). Pojedini portovi se mogu
-vratiti na poseban USB 2.0 kontroler (`00:1d.0`, gde su i unutrašnji Bluetooth i IR), čiji se
-prekidi obrađuju na ostalim jezgrima: `setup` → Procesor i latencija → **USB 2.0 portovi (CD)**
-(`MACMINI_USB2_PORTS`), npr. `4` za CD. CD je USB 2.0 uređaj, pa ništa ne gubi. Broj porta:
-uređaj `3-N` u `/sys/bus/usb/devices` (ili `lsusb -t`) je na portu N. Provereno: CD na portu
-4, oba DAC-a na portovima 1 i 2; ripovanje radi.
+On the Late 2012, Linux puts all 4 external ports on the USB 3.0 controller (`00:14.0`), so the
+DACs and the CD drive share one controller and one interrupt (on the isolated core). Single ports
+can be moved back to a separate USB 2.0 controller (`00:1d.0`, which also has the internal
+Bluetooth and IR), whose interrupts are handled on the other cores: `setup` -> CPU and latency ->
+**USB 2.0 ports (CD)** (`MACMINI_USB2_PORTS`), e.g. `4` for the CD drive. The CD drive is a USB
+2.0 device, so it loses nothing. Port number: device `3-N` in `/sys/bus/usb/devices` (or
+`lsusb -t`) is on port N. Tested: CD drive on port 4, both DACs on ports 1 and 2; ripping works.
 
-## Instalacija
+## Installation
 
-1. Napravi USB iz ISO-a (Rufus u „DD" režimu ili `dd`).
-2. Priključi monitor (HDMI) i USB tastaturu. Na PC tastaturi je Option taster **Alt**.
-3. Upali Mac mini i drži **Option (Alt)** dok se ne pojavi meni sa diskovima. Izaberi
-   žuti **„EFI Boot"** (USB).
-4. Instaler: profil **macmini**, pa disk za sistem (unutrašnji SSD/HDD). **Instalacija
-   briše ceo disk, i macOS na njemu.** USB diskovi su na kraju liste, a disk sa podacima
-   je označen sa `[IMA PODATKE]`.
-5. Posle restarta potraži adresu servera (ime `audioos`) u ruteru:
-   `ssh audio@<adresa>`, LMS na `http://<adresa>:9000`.
-6. `audioos-status` pokazuje DAC, izolovano jezgro i disk sa muzikom.
+1. Make a USB stick from the ISO (Rufus in "DD" mode, or `dd`).
+2. Connect a monitor (HDMI) and a USB keyboard. On a PC keyboard the Option key is **Alt**.
+3. Power on the Mac mini and hold **Option (Alt)** until the disk menu appears. Choose
+   the yellow **"EFI Boot"** (USB).
+4. Installer: profile **macmini**, then the system disk (the internal SSD/HDD). **The install
+   erases the whole disk, macOS on it too.** USB disks are at the end of the list, and a disk
+   with data is marked `[HAS DATA]`.
+5. After the restart, find the server's address (name `audioos`) in your router:
+   `ssh audio@<address>`, LMS at `http://<address>:9000`.
+6. `audioos-status` shows the DAC, the isolated core and the music disk.
 
-Mac posle instalacije butuje Audio$OS sam (instaler upisuje i rezervni
-`\EFI\BOOT\BOOTX64.EFI`, koji Mac firmware nalazi bez NVRAM unosa). Ako se pre toga
-nekoliko sekundi vidi siv ekran ili upitnik u folderu, Mac traži macOS: drži Option, pa
-**Control + klik** (ili Control + Enter) na „EFI Boot" na unutrašnjem disku – to ga čini
-podrazumevanim.
+After the install the Mac boots Audio$OS by itself (the installer also writes a fallback
+`\EFI\BOOT\BOOTX64.EFI`, which the Mac firmware finds without an NVRAM entry). If a grey screen
+or a folder with a question mark shows for a few seconds first, the Mac is looking for macOS:
+hold Option, then **Control + click** (or Control + Enter) on "EFI Boot" on the internal disk -
+that makes it the default.
 
-Server posle radi bez monitora i tastature.
+After that the server runs without a monitor and keyboard.
 
-## Paljenje posle nestanka struje
+## Power on after a power failure
 
-Pod macOS-om je to opcija „Start up automatically after a power failure". macOS je upisuje
-u Intel čipset pri svakom paljenju, pa to isto radi i servis `audioos-macmini-autopower`
-(samo na Macmini5,x / 6,x / 7,1).
+Under macOS this is the option "Start up automatically after a power failure". macOS writes it
+to the Intel chipset at every power on, so the `audioos-macmini-autopower` service does the same
+(only on Macmini5,x / 6,x / 7,1).
 
-Uključuje se i isključuje u `setup` → Sistem i održavanje → **Paljenje posle nestanka
-struje** (`MACMINI_AUTOPOWER=yes|no`). Ta stavka postoji samo na profilu `macmini`.
+It is turned on and off in `setup` -> System and maintenance -> **Power on after a power
+failure** (`MACMINI_AUTOPOWER=yes|no`). That item exists only with the `macmini` profile.
 
-Proba: posle boota izvuci kabl za struju, sačekaj 10 sekundi i vrati ga. Mac mini treba sam
-da se upali. Ako se ne upali, javi model (`cat /sys/class/dmi/id/product_name`) i izlaz
-`journalctl -u audioos-macmini-autopower`.
+Test: after boot, pull the power cable, wait 10 seconds and plug it back in. The Mac mini should
+power on by itself. If it does not, report the model (`cat /sys/class/dmi/id/product_name`) and
+the output of `journalctl -u audioos-macmini-autopower`.
 
-## Daljinski (Apple Remote)
+## Remote (Apple Remote)
 
-Mac mini 2011–2014 ima ugrađen IR prijemnik (Mac mini 2018 ga nema). Njime lokalnim plejerom
-upravlja:
+The Mac mini 2011-2014 has a built-in IR receiver (the Mac mini 2018 does not). A local player
+can be controlled with:
 
-- **Apple Remote, beli** (A1156) ili **aluminijumski** (A1294);
-- **telefon sa IR odašiljačem** (npr. Xiaomi, aplikacija Mi Remote ili slična): u aplikaciji
-  izaberi uređaj **Apple TV** (stari, sa IR daljinskim) ili **Apple Remote**. Ti profili šalju
-  iste IR kodove kao Apple Remote.
+- the **white Apple Remote** (A1156) or the **aluminum** one (A1294);
+- a **phone with an IR blaster** (e.g. Xiaomi, the Mi Remote app or a similar one): in the app
+  choose the device **Apple TV** (the old one, with an IR remote) or **Apple Remote**. Those
+  profiles send the same IR codes as the Apple Remote.
 
-Siri Remote i noviji Apple TV daljinski rade preko Bluetooth-a i ne mogu se koristiti.
+The Siri Remote and newer Apple TV remotes work over Bluetooth and cannot be used.
 
-Provereno na Mac mini Late 2012 (Macmini6,1): aluminijumski Apple Remote A1294 (svi tasteri) i
-telefon sa IR odašiljačem, profil Apple TV.
+Tested on a Mac mini Late 2012 (Macmini6,1): the aluminum Apple Remote A1294 (all keys) and a
+phone with an IR blaster, Apple TV profile.
 
-Uključuje se u `setup` → Sistem i održavanje → **Apple Remote (IR)** (`MACMINI_IR`):
+It is turned on in `setup` -> System and maintenance -> **Apple Remote (IR)** (`MACMINI_IR`):
 
-| Vrednost | |
+| Value | |
 |---|---|
-| `off` | Prijemnik je isključen (USB uređaj se odjavljuje: nema drajvera ni prekida). Podrazumevano. |
-| `auto` | Plejer koji svira, inače plejer 1 |
-| `1` / `2` | Uvek plejer 1 ili plejer 2 (drugi DAC) |
+| `off` | The receiver is off (the USB device is deregistered: no driver, no interrupts). Default. |
+| `auto` | The player that is playing, otherwise player 1 |
+| `1` / `2` | Always player 1 or player 2 (second DAC) |
 
-| Taster | Radnja |
+| Key | Action |
 |---|---|
-| Play/Pause (i srednji taster) | Pusti / pauziraj |
-| ▶▶ / ◀◀ | Sledeća / prethodna pesma |
+| Play/Pause (and the center key) | Play / pause |
+| Next / Previous | Next / previous track |
 | Menu | Stop |
-| + / − | Jačina, samo ako jačina plejera nije fiksna 100%. Plejer 1 je uvek bit-perfect (fiksno 100%), pa na njemu ovi tasteri ne rade ništa; plejer 2 sa `PLAYER2_VOLUME=keep` ih prima. |
+| + / - | Volume, only if the player's volume is not fixed at 100%. Player 1 is always bit-perfect (fixed 100%), so these keys do nothing on it; player 2 with `PLAYER2_VOLUME=keep` takes them. |
 
-Linux ne zna za uparivanje daljinskog iz macOS-a: Mac mini prima svaki Apple Remote (i telefon)
-u sobi. Ako u istoj sobi postoji i stari Apple TV ili drugi Mac, i on će reagovati na isti
-daljinski.
+Linux does not know about pairing a remote in macOS: the Mac mini takes every Apple Remote (and
+phone) in the room. If there is also an old Apple TV or another Mac in the same room, it will
+react to the same remote.
 
-Tastere čita servis `audioos-macmini-ir` (drajver `hid-appleir` u kernelu). Šta je primljeno
-i poslato LMS-u vidi se sa `sudo journalctl -u audioos-macmini-ir -f`. Taster koji Audio$OS ne koristi
-upisuje se kao „taster sa kodom N se ne koristi". Ako telefon ništa ne upisuje, probaj drugi
-Apple profil u aplikaciji i drži telefon usmeren ka prednjoj strani Mac mini-ja (prijemnik je
-pored lampice).
+The keys are read by the `audioos-macmini-ir` service (the `hid-appleir` driver in the kernel).
+What was received and sent to LMS can be seen with `sudo journalctl -u audioos-macmini-ir -f`.
+A key Audio$OS does not use is logged as "key code N not used". If the phone logs nothing, try
+another Apple profile in the app and keep the phone pointed at the front of the Mac mini (the
+receiver is next to the light).
 
 ## Mac mini 2018 (T2)
 
-Nije proban. T2 čip po fabričkim podešavanjima ne dozvoljava boot sa USB-a ni sistem bez
-Apple potpisa. Pre instalacije, u macOS Recovery (Command + R pri paljenju) →
-Utilities → **Startup Security Utility**:
+Not tried. With its factory settings the T2 chip allows neither booting from USB nor a system
+without an Apple signature. Before installing, in macOS Recovery (Command + R at power on) ->
+Utilities -> **Startup Security Utility**:
 
 - Secure Boot: **No Security**
 - External Boot: **Allow booting from external media**
 
-Linux kernel podržava unutrašnji SSD iza T2 čipa. Paljenje posle nestanka struje servis
-ne podešava na ovom modelu.
+The Linux kernel supports the internal SSD behind the T2 chip. The power-on-after-power-failure
+service does not set anything on this model.
 
-## Ako nešto ne radi
+## If something does not work
 
-- **Nema „EFI Boot" u Option meniju:** USB nije upisan u DD režimu, ili (2018) External
-  Boot nije dozvoljen.
-- **Crn ekran posle boota:** server verovatno radi; pristupi preko SSH-a. Ekran je potreban
-  samo za instalaciju.
-- **Nema mreže:** na ekranu Mac mini-ja se prijavi (`audio`) i proveri `ip addr`.
+- **No "EFI Boot" in the Option menu:** the USB stick was not written in DD mode, or (2018)
+  External Boot is not allowed.
+- **Black screen after boot:** the server is probably running; connect over SSH. A screen is
+  needed only for the install.
+- **No network:** log in on the Mac mini's screen (`audio`) and check `ip addr`.

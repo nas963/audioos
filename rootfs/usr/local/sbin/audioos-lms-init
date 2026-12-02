@@ -1,6 +1,6 @@
 #!/bin/bash
-# Audio$OS - posle starta LMS-a (i kad se DAC uključi): lokalni plejeri na bit-perfect
-# (fiksna jačina 100%, bez replay gain-a). Plejer 1 i, ako postoji, plejer 2 (drugi DAC).
+# Audio$OS - after LMS starts (and when a DAC is plugged in): local players set to bit-perfect
+# (fixed volume 100%, no replay gain). Player 1 and, if it exists, player 2 (second DAC).
 set -u
 . /usr/local/lib/audioos/common.sh
 audioos_load_config
@@ -10,7 +10,7 @@ lms_up || die "$(M "LMS is not responding" "LMS ne odgovara")"
 
 setup_player() {
     local p=$1 sfx=$2 vol=$3 mac n
-    # Plejer postoji samo ako je DAC pronađen.
+    # The player exists only if a DAC was found.
     [ -s "$AUDIOOS_RUN/squeezelite$sfx.args" ] || return 0
     mac=$(player_mac "$p")
     for _ in $(seq 1 60); do
@@ -19,12 +19,12 @@ setup_player() {
         sleep 2
     done
     [ "${n:-0}" -gt 0 ] || { log "$(M "local player $p did not connect to LMS" "lokalni plejer $p se nije javio LMS-u")"; return 0; }
-    # digitalVolumeControl 0 = "Output level fixed at 100%" (nema softverske jačine); keep = jačina iz LMS-a ostaje
+    # digitalVolumeControl 0 = "Output level fixed at 100%" (no software volume); keep = the volume from LMS stays
     if [ "$vol" != keep ]; then
         lms_rpc "$mac" '["playerpref","digitalVolumeControl","0"]' >/dev/null
         lms_rpc "$mac" '["mixer","volume","100"]' >/dev/null
     fi
-    # Bez replay gain obrade
+    # No replay gain processing
     lms_rpc "$mac" '["playerpref","replayGainMode","0"]' >/dev/null
     if [ "$vol" = keep ]; then
         log "$(M "local player $p ($mac): volume as set in LMS, no replay gain" "lokalni plejer $p ($mac): jačina kako je podešena u LMS-u, bez replay gain-a")"
