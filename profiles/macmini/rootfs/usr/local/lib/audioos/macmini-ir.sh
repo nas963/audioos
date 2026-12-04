@@ -1,8 +1,9 @@
 #!/bin/bash
 # Audio$OS - Mac mini 2011-2014: Apple Remote through the built-in IR receiver (MACMINI_IR).
 #   off       the receiver is turned off (USB device "authorized=0": no interrupts, no driver)
-#   1 | 2     the remote controls local player 1 or 2
-#   auto      the player that is playing, otherwise player 1
+#   <MAC>     the remote controls this LMS player, local or on the network (chosen in setup)
+#   1 | 2     local player 1 or 2 (older setting)
+#   auto      the local player that is playing, otherwise player 1 (older setting)
 # The keys are read by macmini-ir.py (driver hid-appleir) and sent to LMS. Mac mini 2018 has no IR.
 set -u
 . /usr/local/lib/audioos/common.sh
@@ -11,8 +12,8 @@ audioos_load_config
 model=$(cat /sys/class/dmi/id/product_name 2>/dev/null)
 case "$model" in Macmini5,*|Macmini6,*|Macmini7,*) ;; *) exit 0 ;; esac
 
-mode=${MACMINI_IR:-off}
-case "$mode" in off|1|2|auto) ;; *) log "MACMINI_IR=$mode: $(M "unknown value, using off" "nepoznata vrednost, koristi se off")"; mode=off ;; esac
+mode=${MACMINI_IR:-off}; mode=${mode,,}
+case "$mode" in off|1|2|auto) ;; [0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]) ;; *) log "MACMINI_IR=$mode: $(M "unknown value, using off" "nepoznata vrednost, koristi se off")"; mode=off ;; esac
 
 # IR receiver: USB 05ac:8240-8243 or 05ac:1440 (on the internal USB 2.0 controller).
 ir_authorize() {

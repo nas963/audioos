@@ -99,8 +99,8 @@ It is turned on in `setup` -> System and maintenance -> **Apple Remote (IR)** (`
 | Value | |
 |---|---|
 | `off` | The receiver is off (the USB device is deregistered: no driver, no interrupts). Default. |
-| `auto` | The player that is playing, otherwise player 1 |
-| `1` / `2` | Always player 1 or player 2 (second DAC) |
+| player MAC, e.g. `02:7d:f7:86:ee:bb` | Always this LMS player. The menu lists the players LMS knows by name, local ones marked "local player 1/2", and shows which have fixed volume. A player on the network works too, because the keys are sent to LMS, not to the DAC. If the player is switched off, the keys are ignored (logged) until it is back. |
+| `auto`, `1`, `2` | Older values, still accepted: the local player that is playing (otherwise player 1), or always local player 1 / 2. A fixed player is better when several rooms play at once. |
 
 | Key | Action |
 |---|---|

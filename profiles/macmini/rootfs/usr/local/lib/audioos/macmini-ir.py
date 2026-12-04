@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # Audio$OS - Mac mini 2011-2014: the Apple Remote (built-in IR receiver) controls a local player.
-# Started by macmini-ir.sh:  macmini-ir.py <1|2|auto> <MAC of player 1> <MAC of player 2> <en|sr>
+# Started by macmini-ir.sh:  macmini-ir.py <player MAC|1|2|auto> <MAC of player 1> <MAC of player 2> <en|sr>
+# A player MAC can be any LMS player, also one on the network (commands go through LMS anyway).
 # The keys come from the kernel driver hid-appleir (input device USB 05ac:8240-8243/1440); the device
 # is grabbed (EVIOCGRAB), so the keys do not also go to the console. Commands go to LMS over JSON-RPC.
 # A phone with an IR blaster works too, with the "Apple TV" / "Apple Remote" profile in its app.
@@ -42,7 +43,7 @@ REPEAT_OK = {'volup', 'voldown'}
 REPEAT_GAP = 0.35
 VOL_STEP = 3
 
-mode, macs, lang = sys.argv[1], [m.lower() for m in sys.argv[2:4]], sys.argv[4]
+mode, macs, lang = sys.argv[1].lower(), [m.lower() for m in sys.argv[2:4]], sys.argv[4]
 
 
 def M(en, sr):
@@ -73,6 +74,8 @@ def target():
     if mode in ('1', '2'):
         m = macs[int(mode) - 1]
         return m if m in ps else None
+    if ':' in mode:
+        return mode if mode in ps else None
     local = [m for m in macs if m in ps]
     for m in local:
         if ps[m].get('isplaying'):
@@ -83,7 +86,8 @@ def target():
 def act(action):
     m = target()
     if not m:
-        log(M('no local player in LMS', 'nema lokalnog plejera u LMS-u') + ' (%s)' % action)
+        log((M('player %s is not connected to LMS', 'plejer %s nije povezan sa LMS-om') % mode if ':' in mode
+             else M('no local player in LMS', 'nema lokalnog plejera u LMS-u')) + ' (%s)' % action)
         return
     if action == 'playpause':
         st = (rpc(m, ['mode', '?']) or {}).get('_mode')
