@@ -75,7 +75,7 @@ def main():
         text = handle.read()
     result, added, changed, found = add_options(text)
     if not found:
-        print('SR11 not found in' + path + ', options not added.')
+        print('SR11 not found in ' + path + ', options not added.')
         sys.exit(3)
     if added or changed:
         with open(path, 'w', encoding='utf-8', newline='') as handle:

@@ -1,7 +1,10 @@
 # Bridge for the FiiO SR11 (Lyrion UPnP/DLNA bridge by philippe_44)
 
-Source code: `philippe44/LMS-uPnP`, the commit in `UPSTREAM_COMMIT` (v3.4.10) + **`sr11_bridge.patch`** (all changes;
+Source code: `philippe44/LMS-uPnP`, the commit in `UPSTREAM_COMMIT` (v3.4.12) + **`sr11_bridge.patch`** (all changes;
 it replaces the older `sr11_concurrent_http.patch`, which is kept only as history).
+`legacy/`: the same patch on v3.4.10 (the build tested with the SR11), used with `SR11_BRIDGE=legacy`.
+Built with `tools/build-sr11bridge.sh` (3.4.12: 2026-12-16, WSL Debian, gcc 14.2); upstream 3.4.12 changes
+only `install.xml` after 3.4.11, so the program reports itself as `v3.4.11`.
 Binary: `squeeze2upnp-linux-x86_64-static` (Linux x86_64, static), checksum: `SHA256SUMS`.
 
 In Audio$OS the bridge is put in place by `audioos-sr11-bridge` (see the main README, "SR11 UPnP bridge").
@@ -84,3 +87,7 @@ With this version both `wav` and `wav,aif` work.
 - `sr11_track_start_guard` and `sr11_gapless_short_tracks` confirmed working.
 - `sr11_track_overflow`, `sr11_smooth_time`: built (SHA256 in `SHA256SUMS`), waiting for a longer test.
 - Building: after changing a `.h` file, `rm -f bin/linux/x86_64/*.o` is required (the Makefile does not track headers).
+
+## State (2026-12-16)
+- The 3.4.12 build (`SR11_BRIDGE=on`) has the same changes; it has not been tested with the SR11 yet.
+  If something does not work, `setup` -> Network -> SR11 bridge: legacy brings back the tested 3.4.10 build.

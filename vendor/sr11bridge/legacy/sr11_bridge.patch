@@ -1,0 +1,345 @@
+diff --git a/application/squeeze2upnp/config_upnp.c b/application/squeeze2upnp/config_upnp.c
+index 53aa8fef..f2cd549c 100644
+--- a/application/squeeze2upnp/config_upnp.c
++++ b/application/squeeze2upnp/config_upnp.c
+@@ -165,6 +165,7 @@ static void LoadConfigItem(tMRConfig *Conf, sq_dev_param_t *sq_conf, char *name,
+ 	if (!strcmp(name, "roon_mode")) sq_conf->roon_mode = atol(val);
+ 	if (!strcmp(name, "force_aac")) sq_conf->force_aac = atol(val);
+ 	if (!strcmp(name, "cache")) sq_conf->cache = atol(val);
++	if (!strcmp(name, "sr11_concurrent_http")) sq_conf->sr11_concurrent_http = atol(val);
+ 	if (!strcmp(name, "raw_audio_format")) strcpy(sq_conf->raw_audio_format, val);
+ 	if (!strcmp(name, "store_prefix")) strcpy(sq_conf->store_prefix, val);			//RO
+ 	if (!strcmp(name, "sample_rate")) sq_conf->sample_rate = atol(val);
+@@ -178,6 +179,10 @@ static void LoadConfigItem(tMRConfig *Conf, sq_dev_param_t *sq_conf, char *name,
+ 	if (!strcmp(name, "max_volume")) Conf->MaxVolume = atol(val);
+ 	if (!strcmp(name, "auto_play")) Conf->AutoPlay = atol(val);
+ 	if (!strcmp(name, "accept_nexturi")) Conf->AcceptNextURI = atol(val);
++	if (!strcmp(name, "sr11_track_start_guard")) Conf->Sr11TrackStartGuard = atol(val);
++	if (!strcmp(name, "sr11_gapless_short_tracks")) Conf->Sr11GaplessShortTracks = atol(val);
++	if (!strcmp(name, "sr11_track_overflow")) Conf->Sr11TrackOverflow = atol(val);
++	if (!strcmp(name, "sr11_smooth_time")) Conf->Sr11SmoothTime = atol(val);
+ 	if (!strcmp(name, "next_delay")) sq_conf->next_delay = atol(val);
+ 	if (!strcmp(name, "send_metadata")) Conf->SendMetaData = atol(val);
+ 	if (!strcmp(name, "send_coverart")) Conf->SendCoverArt = atol(val);
+diff --git a/application/squeeze2upnp/inc/squeeze2upnp.h b/application/squeeze2upnp/inc/squeeze2upnp.h
+index 2ac3b9f3..d0cd8c93 100644
+--- a/application/squeeze2upnp/inc/squeeze2upnp.h
++++ b/application/squeeze2upnp/inc/squeeze2upnp.h
+@@ -69,6 +69,10 @@ typedef struct sMRConfig {
+ 	bool		AutoPlay;
+ 	char		ForcedMimeTypes[STR_LEN];
+ 	char		CustomPattern[STR_LEN * 8];
++	bool		Sr11TrackStartGuard;	// sr11: clamp stale RelTime reported right after a track change
++	bool		Sr11GaplessShortTracks;	// sr11: use SetNextAVTransportURI also for short tracks
++	bool		Sr11TrackOverflow;		// sr11: detect track change when position goes past track duration
++	bool		Sr11SmoothTime;			// sr11: interpolate position sent to LMS between polls
+ 
+ } tMRConfig;
+ 
+@@ -88,6 +92,13 @@ struct sMR {
+ 	char			*ExpectedURI;					// to detect track change
+ 	int32_t			Duration;       			 	// for players that don't report end of track (Bose)
+ 	uint32_t 		Elapsed, ElapsedAccrued;        // for players that reset counter on icy changes
++	uint32_t		TrackStartStamp;				// sr11_track_start_guard: when new track was detected
++	bool			TrackStartGuard;				// sr11_track_start_guard: window active
++	uint32_t		Sr11CurDuration, Sr11NextDuration;	// sr11_track_overflow: duration of current / pending track
++	uint32_t		Sr11Offset;						// sr11_track_overflow: subtracted from player's RelTime
++	bool			Sr11NextPending;				// sr11_track_overflow: next track sent with SetNextAVTransportURI
++	bool			Sr11SmoothValid;				// sr11_smooth_time: base is valid
++	uint32_t		Sr11SmoothBase, Sr11SmoothStamp;	// sr11_smooth_time: position at stamp
+ 	bool			GapTrack;    					// current or next track is short
+ 	int				TrackWait;						// stop timeout when short track is last track
+ 	sq_action_t		sqState;
+diff --git a/application/squeeze2upnp/squeeze2upnp.c b/application/squeeze2upnp/squeeze2upnp.c
+index 4003368b..a96605aa 100644
+--- a/application/squeeze2upnp/squeeze2upnp.c
++++ b/application/squeeze2upnp/squeeze2upnp.c
+@@ -108,6 +108,11 @@ log_level	main_loglevel = lINFO;
+ log_level	util_loglevel = lWARN;
+ log_level	upnp_loglevel = lINFO;
+ 
++#define SR11_GUARD_WINDOW		10000	// ms after track change during which position is checked
++#define SR11_GUARD_TOLERANCE	2000	// ms of tolerance over real elapsed time
++#define SR11_OVERFLOW_MARGIN	2000	// ms past track duration before assuming next track has started
++#define SR11_SMOOTH_WINDOW		1500	// ms of tolerated drift between estimate and player's position
++
+ tMRConfig			glMRConfig = {
+ 							false,      	// SeekAfterPause
+ 							true,			// LivePause
+@@ -160,6 +165,7 @@ sq_dev_param_t glDeviceParam = {
+ 					false,      			// roon_mode
+ 					"",						// store_prefix
+ 					"",						// coveart resolution
++					false,					// sr11_concurrent_http
+ 					// parameters not from read from config file
+ #if !WIN
+ 					{
+@@ -387,7 +393,10 @@ bool sq_callback(void *caller, sq_action_t action, ...) {
+ 			(void)!asprintf(&ProtoInfo, "http-get:*:%s:%s", p->mimetype, DLNAfeatures);
+ 			free(DLNAfeatures);
+ 
+-			bool GapTrack = !Device->sq_config.roon_mode && p->metadata.duration < SHORT_TRACK;
++			/* sr11_gapless_short_tracks: players that never report STOPPED at end of a track (FiiO SR11)
++			 * get stuck in gapped mode, so keep using NextURI for short tracks too */
++			bool GapTrack = !Device->sq_config.roon_mode && !Device->Config.Sr11GaplessShortTracks &&
++							p->metadata.duration < SHORT_TRACK;
+ 
+ 			// Sonos requires special prefix for ICY but it can't be a repeating stream (must have no duration)
+ 			if ((!p->metadata.duration || p->metadata.live_duration != -1) && (*Device->Service[TOPOLOGY_IDX].ControlURL) &&
+@@ -408,6 +417,8 @@ bool sq_callback(void *caller, sq_action_t action, ...) {
+ 					Device->GapTrack = GapTrack;
+ 					Device->Duration = p->metadata.duration;
+ 					Device->Elapsed = Device->ElapsedAccrued = 0;
++					Device->Sr11NextDuration = p->metadata.duration;
++					Device->Sr11NextPending = false;
+ 					AVTSetURI(Device, uri, &p->metadata, ProtoInfo);
+ 					AVTPlay(Device);
+ 				} else if (Device->Config.AcceptNextURI != NEXT_GAPLESS || Device->GapTrack || GapTrack) {
+@@ -419,6 +430,8 @@ bool sq_callback(void *caller, sq_action_t action, ...) {
+ 				} else {
+ 					// nominal case, use UPnP NextURI feature
+ 					Device->GapTrack = GapTrack;
++					Device->Sr11NextDuration = p->metadata.duration;
++					Device->Sr11NextPending = true;
+ 					LOG_INFO("[%p]: next URI gapless %s", Device, uri);
+ 					AVTSetNextURI(Device, uri, &p->metadata, ProtoInfo);
+ 				}
+@@ -426,6 +439,8 @@ bool sq_callback(void *caller, sq_action_t action, ...) {
+ 				Device->GapTrack = GapTrack;
+ 				Device->Duration = p->metadata.duration;
+ 				Device->Elapsed = Device->ElapsedAccrued = 0;
++				Device->Sr11NextDuration = p->metadata.duration;
++				Device->Sr11NextPending = false;
+ 				LOG_INFO("[%p]: set current URI (g:%u) %s", Device, Device->GapTrack, uri);
+ 				AVTSetURI(Device, uri, &p->metadata, ProtoInfo);
+ 			}
+@@ -590,6 +605,14 @@ static void *MRThread(void *args) {
+ 		// do nothing if we are a slave
+ 		if (p->Master) goto sleep;
+ 
++		// sr11_smooth_time: keep LMS's position running between polls
++		if (p->Config.Sr11SmoothTime && p->Sr11SmoothValid) {
++			if (p->State == PLAYING && p->sqState == SQ_PLAY) {
++				uint32_t est = p->Sr11SmoothBase + (gettime_ms() - p->Sr11SmoothStamp);
++				sq_notify(p->SqueezeHandle, SQ_TIME, est);
++			} else p->Sr11SmoothValid = false;
++		}
++
+ 		// was just waiting for a short track to end
+ 		if (p->TrackWait > 0 && ((p->TrackWait -= elapsed) < 0)) {
+ 			LOG_WARN("[%p]: stopping on track wait timeout", p);
+@@ -775,9 +798,11 @@ static void _ProcessVolume(char *Volume, struct sMR* Device) {
+ 
+ /*----------------------------------------------------------------------------*/
+ static void NextTrack(struct sMR *Device) {
+-	Device->GapTrack = Device->NextMetaData.duration < SHORT_TRACK;
++	Device->GapTrack = !Device->Config.Sr11GaplessShortTracks && Device->NextMetaData.duration < SHORT_TRACK;
+ 	Device->Duration = Device->NextMetaData.duration;
+ 	Device->Elapsed = Device->ElapsedAccrued = 0;
++	Device->Sr11NextDuration = Device->NextMetaData.duration;
++	Device->Sr11NextPending = false;
+ 	AVTSetURI(Device, Device->NextURI, &Device->NextMetaData, Device->NextProtoInfo);
+ 	LOG_INFO("[%p]: set URI %s", Device, Device->NextURI);
+ 
+@@ -910,7 +935,9 @@ int ActionHandler(Upnp_EventType EventType, const void* Event, void* Cookie) {
+ 			if (p->State == PLAYING) {
+ 
+ 				// URI detection response
++				char Sr11TrackURI[128] = "";
+ 				r = XMLGetFirstDocumentItem(Result, "TrackURI", true);
++				if (r) strncpy(Sr11TrackURI, r, sizeof(Sr11TrackURI) - 1);
+ 				if (r) {
+ 					if (*r == '\0' || !strstr(r, BRIDGE_URL)) {
+ 						NFREE(r);
+@@ -929,6 +956,14 @@ int ActionHandler(Upnp_EventType EventType, const void* Event, void* Cookie) {
+ 					if (p->ExpectedURI && !strcasecmp(r, p->ExpectedURI)) {
+ 						LOG_INFO("{%p]: expected URI detected %s", p, p->ExpectedURI);
+ 						p->Elapsed = p->ElapsedAccrued = 0;
++						if (p->Config.Sr11TrackStartGuard) {
++							p->TrackStartStamp = gettime_ms();
++							p->TrackStartGuard = true;
++						}
++						p->Sr11CurDuration = p->Sr11NextDuration;
++						p->Sr11NextPending = false;
++						p->Sr11Offset = 0;
++						p->Sr11SmoothValid = false;
+ 						NFREE(p->ExpectedURI);
+ 					}
+ 
+@@ -941,6 +976,41 @@ int ActionHandler(Upnp_EventType EventType, const void* Event, void* Cookie) {
+ 				r = XMLGetFirstDocumentItem(Result, "RelTime", true);
+ 				if (r) {
+ 					uint32_t Elapsed = ConvertTime(r) * 1000;
++					/* sr11_track_overflow: after a very short track, FiiO SR11 may play the next track
++					 * (set by SetNextAVTransportURI) without ever reporting its TrackURI and without
++					 * resetting its counter. A position past the current track duration means the
++					 * next track has started: notify it and offset further positions. */
++					if (p->Config.Sr11TrackOverflow) {
++						if (Elapsed < p->Sr11Offset) {
++							LOG_INFO("[%p]: sr11_track_overflow: player counter reset (%u < offset %u)", p, Elapsed, p->Sr11Offset);
++							p->Sr11Offset = 0;
++						}
++						if (p->Sr11NextPending && p->ExpectedURI && p->Sr11CurDuration &&
++							Elapsed > p->Sr11Offset + p->Sr11CurDuration + SR11_OVERFLOW_MARGIN) {
++							LOG_INFO("[%p]: sr11_track_overflow: position %u past duration %u (offset %u), player TrackURI %s, assuming %s started",
++									 p, Elapsed, p->Sr11CurDuration, p->Sr11Offset, Sr11TrackURI, p->ExpectedURI);
++							p->Sr11Offset += p->Sr11CurDuration;
++							p->Sr11CurDuration = p->Sr11NextDuration;
++							p->Sr11NextPending = false;
++							p->Sr11SmoothValid = false;
++							p->Elapsed = p->ElapsedAccrued = 0;
++							sq_notify(p->SqueezeHandle, SQ_TRACK_INFO, p->ExpectedURI);
++							NFREE(p->ExpectedURI);
++						}
++						Elapsed -= p->Sr11Offset;
++					}
++					/* sr11_track_start_guard: some players (FiiO SR11) report the new TrackURI together
++					 * with the position of the previous stream for a short while after a track change
++					 * (mostly after a seek). Right after a track change the position cannot be larger
++					 * than the time elapsed since it was detected, so clamp it. Display only. */
++					if (p->TrackStartGuard) {
++						uint32_t since = gettime_ms() - p->TrackStartStamp;
++						if (since > SR11_GUARD_WINDOW) p->TrackStartGuard = false;
++						else if (Elapsed > since + SR11_GUARD_TOLERANCE) {
++							LOG_INFO("[%p]: sr11_track_start_guard: position %u ignored %u ms after track start", p, Elapsed, since);
++							Elapsed = since;
++						}
++					}
+ 					if (p->Config.AcceptNextURI == NEXT_FORCE && p->Duration > 0 && p->Duration - Elapsed <= 2000) p->Duration = Elapsed - p->Duration;
+ 					// some players reset their position counter on icy metadata change
+ 					if (Elapsed < p->Elapsed && sq_icy_active(p->SqueezeHandle)) {
+@@ -949,6 +1019,18 @@ int ActionHandler(Upnp_EventType EventType, const void* Event, void* Cookie) {
+ 					}
+ 					p->Elapsed = Elapsed;
+ 					Elapsed += p->ElapsedAccrued;
++					/* sr11_smooth_time: player reports whole seconds once per poll, so keep our own
++					 * clock running between polls and only resync when it drifts away */
++					if (p->Config.Sr11SmoothTime) {
++						uint32_t now = gettime_ms();
++						uint32_t est = p->Sr11SmoothBase + (now - p->Sr11SmoothStamp);
++						if (!p->Sr11SmoothValid || est < Elapsed || est > Elapsed + SR11_SMOOTH_WINDOW) {
++							if (p->Sr11SmoothValid) LOG_DEBUG("[%p]: sr11_smooth_time: resync %u -> %u", p, est, Elapsed);
++							p->Sr11SmoothBase = Elapsed;
++							p->Sr11SmoothStamp = now;
++							p->Sr11SmoothValid = true;
++						} else Elapsed = est;
++					}
+ 					sq_notify(p->SqueezeHandle, SQ_TIME, Elapsed);
+ 					LOG_DEBUG("[%p]: position %d (cookie %p)", p, Elapsed, Cookie);
+ 				}
+@@ -1372,6 +1454,9 @@ static bool AddMRDevice(struct sMR *Device, char *UDN, IXML_Document *DescDoc, c
+ 	Device->WaitCookie 		= Device->StartCookie = NULL;
+ 	Device->seqN			= NULL;
+ 	Device->TrackPoll 		= Device->StatePoll = 0;
++	Device->TrackStartGuard	= false;
++	Device->Sr11CurDuration = Device->Sr11NextDuration = Device->Sr11Offset = 0;
++	Device->Sr11NextPending = Device->Sr11SmoothValid = false;
+ 	Device->Actions 		= NULL;
+ 	Device->NextURI 		= Device->NextProtoInfo = NULL;
+ 	Device->Master			= NULL;
+diff --git a/application/squeezelite/output_http.c b/application/squeezelite/output_http.c
+index 4609cb50..e34467c8 100644
+--- a/application/squeezelite/output_http.c
++++ b/application/squeezelite/output_http.c
+@@ -161,6 +161,56 @@ bool output_start(struct thread_ctx_s *ctx) {
+ 	return true;
+ }
+ 
++/*---------------------------------------------------------------------------*/
++/* sr11_concurrent_http: some players (FiiO SR11, ffmpeg based) open a second HTTP connection
++ * (e.g. "Range: bytes=44-") while the main one is still streaming, and their player blocks
++ * until that second request is answered. The output thread only serves one connection at a
++ * time, so that request was never accepted and the player stalled. When the option is set,
++ * such an extra request is answered with headers only (200 + length) and closed, while the
++ * main connection keeps streaming untouched. The player then drops it and plays from the main one. */
++static void sr11_answer_extra(struct thread_ctx_s *ctx, int sock) {
++	char *body = NULL, *request = NULL, *p = NULL;
++	key_data_t headers[64], resp[8] = { { NULL, NULL } };
++	key_data_list_t hdr = { 63, headers };
++	int len;
++	fd_set rfds;
++	struct timeval timeout = { 1, 0 };
++
++#if WIN
++	DWORD tv = 1000;
++	setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, (const char*) &tv, sizeof(tv));
++#else
++	setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout));
++#endif
++
++	FD_ZERO(&rfds);
++	FD_SET(sock, &rfds);
++
++	if (select(sock + 1, &rfds, NULL, NULL, &timeout) > 0 && http_parse_simple(sock, &request, &hdr, &body, &len)) {
++		LOG_INFO("[%p]: sr11_concurrent_http: extra request while main is active: %s", ctx, request);
++		LOG_INFO("[%p]: sr11_concurrent_http: headers\n%s", ctx, p = kd_dump(headers));
++		NFREE(p);
++
++		kd_add(resp, "Server", "squeezebox-bridge");
++		kd_add(resp, "Accept-Ranges", "bytes");
++		kd_add(resp, "Content-Type", ctx->output.mimetype);
++		kd_add(resp, "Connection", "close");
++		if (ctx->output.length > 0) kd_vadd(resp, "Content-Length", "%" PRId64, ctx->output.length);
++
++		char *response = http_send(sock, "HTTP/1.0 200 OK", resp);
++		LOG_INFO("[%p]: sr11_concurrent_http: answered with headers only:\n%s", ctx, response);
++		NFREE(response);
++		kd_free(resp);
++	} else {
++		LOG_WARN("[%p]: sr11_concurrent_http: extra connection without a valid request", ctx);
++	}
++
++	kd_free(headers);
++	NFREE(body);
++	NFREE(request);
++	closesocket(sock);
++}
++
+ /*---------------------------------------------------------------------------*/
+ static void output_http_thread(struct thread_param_s *param) {
+ 	int sock = -1;
+@@ -213,6 +263,19 @@ static void output_http_thread(struct thread_param_s *param) {
+ 			} else continue;
+ 		}
+ 
++		// SR11: answer (and close) any extra request arriving while the main one is active
++		if (ctx->config.sr11_concurrent_http && http_ready) {
++			struct timeval now = { 0, 0 };
++			fd_set lfds;
++
++			FD_ZERO(&lfds);
++			FD_SET(thread->http, &lfds);
++			if (select(thread->http + 1, &lfds, NULL, NULL, &now) > 0) {
++				int extra = accept(thread->http, NULL, NULL);
++				if (extra != -1) sr11_answer_extra(ctx, extra);
++			}
++		}
++
+ 		// don't need to loop too fast as we use a write fd
+ 		FD_SET(sock, &rfds);
+ 		bool res = true;
+diff --git a/application/squeezelite/slimproto.c b/application/squeezelite/slimproto.c
+index 63328dd7..30b75de2 100644
+--- a/application/squeezelite/slimproto.c
++++ b/application/squeezelite/slimproto.c
+@@ -1201,7 +1201,7 @@ static bool process_start(u8_t format, u32_t rate, u8_t size, u8_t channels, u8_
+ 			// really can't use pcm (raw) format because it will be known after decoder has started
+ 			if (strcasestr(ctx->config.raw_audio_format, "wav")) strcpy(format, "wav,");
+ 			if (strcasestr(ctx->config.raw_audio_format, "aif")) strcat(format, "aif");
+-			if (format[strlen(format) - 1] == ',') format[strlen(format) - 2] = '\0';
++			if (*format && format[strlen(format) - 1] == ',') format[strlen(format) - 1] = '\0';
+ 
+ 			mimetype = mimetype_from_codec('p', ctx->mimetypes, format);
+ 		}
+diff --git a/application/squeezelite/squeezeitf.h b/application/squeezelite/squeezeitf.h
+index 5c2ccc90..d4eb8de1 100644
+--- a/application/squeezelite/squeezeitf.h
++++ b/application/squeezelite/squeezeitf.h
+@@ -57,6 +57,7 @@ typedef	struct sq_dev_param_s {
+ 	bool		roon_mode;
+ 	char		store_prefix[STR_LEN];
+ 	char		coverart[STR_LEN];
++	bool		sr11_concurrent_http;	// SR11: answer extra HTTP requests while the main one is active
+ 	// set at runtime, not from config
+ 	struct {
+ 		bool	 use_cli;

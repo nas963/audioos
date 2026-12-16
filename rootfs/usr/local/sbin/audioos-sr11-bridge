@@ -2,32 +2,48 @@
 # Audio$OS - modified UPnP/DLNA bridge for the FiiO SR11 (squeeze2upnp + sr11_bridge.patch).
 #
 #   audioos-sr11-bridge status   state (plugin version, which program runs, SR11 options)
-#   sudo audioos-sr11-bridge     apply (SR11_BRIDGE=on|off); LMS restarts only if
+#   sudo audioos-sr11-bridge     apply (SR11_BRIDGE=on|legacy|off); LMS restarts only if
 #                                 something has to change
 #   audioos-sr11-bridge check    the same, without restarting LMS (LMS ExecStartPre, before the bridge starts)
 #
-# SR11_BRIDGE=on: the program from /usr/local/share/audioos/sr11bridge replaces squeeze2upnp in
-# the UPnPBridge plugin - only if the plugin is the version the bridge was built for (upnp_version);
-# the original is kept as .orig. In upnpbridge.xml, the block of each device whose name contains "SR11"
-# gets the SR11 options it lacks (sr11_xml.py; of the existing ones only raw_audio_format
-# "raw", which crashes the bridge, and "pcn" in codecs are corrected).
-# The check repeats at every LMS start, so also after an update of the plugin to the same version.
+# Two builds are in the ISO (/usr/local/share/audioos/sr11bridge):
+# SR11_BRIDGE=on: the current build replaces squeeze2upnp in the UPnPBridge plugin - only if the plugin
+#   is the version the build was made for (upnp_version); with another plugin version the original runs.
+# SR11_BRIDGE=legacy: the older, tested build (legacy/, made for UPnPBridge 3.4.10) replaces it with any
+#   plugin version (the program is independent of the plugin's Perl part; status warns about a difference).
+# The original is kept as .orig (refreshed when the plugin brings a new one). In upnpbridge.xml, the block
+# of each device whose name contains "SR11" gets the SR11 options it lacks (sr11_xml.py; of the existing ones
+# only raw_audio_format "raw", which crashes the bridge, and "pcn" in codecs are corrected).
+# The check repeats at every LMS start, so also after an update of the plugin.
 # SR11_BRIDGE=off: the plugin's original comes back (the original ignores the SR11 options in the XML).
 set -uo pipefail
 . /usr/local/lib/audioos/common.sh
 audioos_load_config
 
 V=/usr/local/share/audioos/sr11bridge
-OURS=$V/squeeze2upnp-linux-x86_64-static
+BIN=squeeze2upnp-linux-x86_64-static
 PD=/var/lib/squeezeboxserver/cache/InstalledPlugins/Plugins/UPnPBridge
 XML=/var/lib/squeezeboxserver/prefs/upnpbridge.xml
 # By default the plugin starts squeeze2upnp-linux-x86_64; the static program works under both names.
 TARGETS=("$PD/Bin/squeeze2upnp-linux-x86_64" "$PD/Bin/squeeze2upnp-linux-x86_64-static")
+MODE=${SR11_BRIDGE:-off}
 
-want_ver=$(sed -n 's/^upnp_version=//p' "$V/VERSION" 2>/dev/null)
-ours_sum=$(sha256sum "$OURS" 2>/dev/null | cut -d' ' -f1)
-plugin_ver() { sed -n 's:.*<version>\([^<]*\)</version>.*:\1:p' "$PD/install.xml" 2>/dev/null | head -1; }
 sum() { sha256sum "$1" 2>/dev/null | cut -d' ' -f1; }
+cur_ver=$(sed -n 's/^upnp_version=//p' "$V/VERSION" 2>/dev/null)
+cur_sum=$(sum "$V/$BIN")
+leg_ver=$(sed -n 's/^upnp_version=//p' "$V/legacy/VERSION" 2>/dev/null)
+leg_sum=$(sum "$V/legacy/$BIN")
+plugin_ver() { sed -n 's:.*<version>\([^<]*\)</version>.*:\1:p' "$PD/install.xml" 2>/dev/null | head -1; }
+ours() { [ -n "$1" ] && { [ "$1" = "$cur_sum" ] || [ "$1" = "$leg_sum" ]; }; }
+
+# The program that should run: "cur", "legacy" or "" (the plugin's original).
+wanted() {
+    case "$MODE" in
+        on)     [ -n "$cur_sum" ] && [ "$(plugin_ver)" = "$cur_ver" ] && echo cur ;;
+        legacy) [ -n "$leg_sum" ] && echo legacy ;;
+    esac
+}
+wanted_file() { case "$1" in cur) echo "$V/$BIN" ;; legacy) echo "$V/legacy/$BIN" ;; esac; }
 
 # SR11 options: xml_state -> "missing" (SR11 found, options missing) | "ok" | "nosr11" | "noxml"
 xml_state() {
@@ -42,14 +58,16 @@ xml_state() {
 
 # What has to be done (empty = nothing): bin, xml, restore
 plan() {
-    local t need=""
-    [ -f "$PD/install.xml" ] && [ -n "$ours_sum" ] || return 0
-    if [ "${SR11_BRIDGE:-off}" = on ]; then
-        [ "$(plugin_ver)" = "$want_ver" ] || return 0
-        for t in "${TARGETS[@]}"; do [ -f "$t" ] && [ "$(sum "$t")" != "$ours_sum" ] && need="bin"; done
+    local t w s need=""
+    [ -f "$PD/install.xml" ] || return 0
+    w=$(wanted)
+    if [ -n "$w" ]; then
+        s=$(sum "$(wanted_file "$w")")
+        for t in "${TARGETS[@]}"; do [ -f "$t" ] && [ "$(sum "$t")" != "$s" ] && need="bin"; done
         [ "$(xml_state)" = missing ] && need+=" xml"
     else
-        for t in "${TARGETS[@]}"; do [ -f "$t.orig" ] && [ "$(sum "$t")" = "$ours_sum" ] && need="restore"; done
+        # off, or "on" with another plugin version: our program (either build) goes away
+        for t in "${TARGETS[@]}"; do [ -f "$t.orig" ] && ours "$(sum "$t")" && need="restore"; done
     fi
     echo "$need"
 }
@@ -60,15 +78,21 @@ put_bin() {
 }
 
 do_changes() {
-    local need=$1 t
+    local need=$1 t w f s
     if [[ $need == *bin* ]]; then
+        w=$(wanted); f=$(wanted_file "$w"); s=$(sum "$f")
         for t in "${TARGETS[@]}"; do
             [ -f "$t" ] || continue
-            [ "$(sum "$t")" = "$ours_sum" ] && continue
-            [ -f "$t.orig" ] || cp -p "$t" "$t.orig"
-            put_bin "$OURS" "$t"
+            [ "$(sum "$t")" = "$s" ] && continue
+            # the plugin's own program (also a new one after a plugin update) becomes .orig
+            ours "$(sum "$t")" || cp -p "$t" "$t.orig"
+            put_bin "$f" "$t"
         done
-        log "$(M "SR11 bridge installed" "SR11 bridge postavljen") (UPnPBridge $(plugin_ver))"
+        if [ "$w" = legacy ]; then
+            log "$(M "SR11 bridge (legacy, built for UPnPBridge $leg_ver) installed" "SR11 bridge (legacy, izgrađen za UPnPBridge $leg_ver) postavljen") (UPnPBridge $(plugin_ver))"
+        else
+            log "$(M "SR11 bridge installed" "SR11 bridge postavljen") (UPnPBridge $(plugin_ver))"
+        fi
     fi
     if [[ $need == *xml* ]]; then
         cp -p "$XML" "$XML.bak-$(date +%Y%m%d-%H%M%S)"
@@ -80,7 +104,7 @@ do_changes() {
     fi
     if [[ $need == *restore* ]]; then
         for t in "${TARGETS[@]}"; do
-            [ -f "$t.orig" ] && [ "$(sum "$t")" = "$ours_sum" ] || continue
+            [ -f "$t.orig" ] && ours "$(sum "$t")" || continue
             put_bin "$t.orig" "$t"
         done
         log "$(M "original UPnP bridge restored" "vraćen originalni UPnP bridge")"
@@ -90,16 +114,20 @@ do_changes() {
 status() {
     local pv running="" t s
     pv=$(plugin_ver)
-    echo "SR11_BRIDGE=${SR11_BRIDGE:-off}"
-    echo "$(M "SR11 bridge (ISO)" "SR11 bridge (ISO)"): $(M "for UPnPBridge" "za UPnPBridge") ${want_ver:-?}, sha256 ${ours_sum:0:12}"
+    echo "SR11_BRIDGE=$MODE"
+    echo "$(M "SR11 bridge (on)" "SR11 bridge (on)"): $(M "for UPnPBridge" "za UPnPBridge") ${cur_ver:-?}, sha256 ${cur_sum:0:12}"
+    echo "$(M "SR11 bridge (legacy)" "SR11 bridge (legacy)"): $(M "for UPnPBridge" "za UPnPBridge") ${leg_ver:-?}, sha256 ${leg_sum:0:12}"
     if [ -z "$pv" ]; then
         echo "UPnPBridge: $(M "not installed" "nije instaliran")"
         return 0
     fi
-    echo "UPnPBridge: $pv$( [ "$pv" != "$want_ver" ] && echo "  ($(M "different version - SR11 bridge is not used" "druga verzija - SR11 bridge se ne koristi"))")"
+    echo "UPnPBridge: $pv"
     for t in "${TARGETS[@]}"; do
         [ -f "$t" ] || continue
-        if [ "$(sum "$t")" = "$ours_sum" ]; then s="SR11"; else s=$(M original original); fi
+        s=$(sum "$t")
+        if [ "$s" = "$cur_sum" ]; then s="SR11"
+        elif [ "$s" = "$leg_sum" ]; then s="SR11 legacy"
+        else s=$(M original original); fi
         echo "  $(basename "$t"): $s"
     done
     case "$(xml_state)" in
@@ -110,8 +138,11 @@ status() {
     esac
     running=$(pgrep -a -f 'squeeze2upnp-linux-x86_64' | head -1 | awk '{print $2}')
     [ -n "$running" ] && echo "$(M "running" "radi"): $(basename "$running")"
-    if [ "${SR11_BRIDGE:-off}" = on ] && [ "$pv" != "$want_ver" ]; then
-        echo "$(M "New UPnPBridge version: rebuild the SR11 bridge on" "Nova verzija UPnPBridge-a: SR11 bridge treba ponovo izgraditi na") $pv."
+    if [ "$MODE" = on ] && [ "$pv" != "$cur_ver" ]; then
+        echo "$(M "UPnPBridge $pv is not the version the SR11 bridge was built for ($cur_ver): the original runs. Rebuild the bridge (tools/build-sr11bridge.sh) or choose legacy." "UPnPBridge $pv nije verzija za koju je SR11 bridge izgrađen ($cur_ver): radi originalni. Treba ponovo izgraditi bridge (tools/build-sr11bridge.sh) ili izabrati legacy.")"
+    fi
+    if [ "$MODE" = legacy ] && [ "$pv" != "$leg_ver" ]; then
+        echo "$(M "Note: legacy was built for UPnPBridge $leg_ver and runs with $pv." "Napomena: legacy je izgrađen za UPnPBridge $leg_ver i radi sa $pv.")"
     fi
 }
 

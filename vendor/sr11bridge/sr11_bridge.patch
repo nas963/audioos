@@ -1,5 +1,5 @@
 diff --git a/application/squeeze2upnp/config_upnp.c b/application/squeeze2upnp/config_upnp.c
-index 53aa8fef..f2cd549c 100644
+index 53aa8fe..f2cd549 100644
 --- a/application/squeeze2upnp/config_upnp.c
 +++ b/application/squeeze2upnp/config_upnp.c
 @@ -165,6 +165,7 @@ static void LoadConfigItem(tMRConfig *Conf, sq_dev_param_t *sq_conf, char *name,
@@ -22,7 +22,7 @@ index 53aa8fef..f2cd549c 100644
  	if (!strcmp(name, "send_metadata")) Conf->SendMetaData = atol(val);
  	if (!strcmp(name, "send_coverart")) Conf->SendCoverArt = atol(val);
 diff --git a/application/squeeze2upnp/inc/squeeze2upnp.h b/application/squeeze2upnp/inc/squeeze2upnp.h
-index 2ac3b9f3..d0cd8c93 100644
+index 2ac3b9f..d0cd8c9 100644
 --- a/application/squeeze2upnp/inc/squeeze2upnp.h
 +++ b/application/squeeze2upnp/inc/squeeze2upnp.h
 @@ -69,6 +69,10 @@ typedef struct sMRConfig {
@@ -51,7 +51,7 @@ index 2ac3b9f3..d0cd8c93 100644
  	int				TrackWait;						// stop timeout when short track is last track
  	sq_action_t		sqState;
 diff --git a/application/squeeze2upnp/squeeze2upnp.c b/application/squeeze2upnp/squeeze2upnp.c
-index 4003368b..a96605aa 100644
+index 4003368..a96605a 100644
 --- a/application/squeeze2upnp/squeeze2upnp.c
 +++ b/application/squeeze2upnp/squeeze2upnp.c
 @@ -108,6 +108,11 @@ log_level	main_loglevel = lINFO;
@@ -238,7 +238,7 @@ index 4003368b..a96605aa 100644
  	Device->NextURI 		= Device->NextProtoInfo = NULL;
  	Device->Master			= NULL;
 diff --git a/application/squeezelite/output_http.c b/application/squeezelite/output_http.c
-index 4609cb50..e34467c8 100644
+index 4609cb5..e34467c 100644
 --- a/application/squeezelite/output_http.c
 +++ b/application/squeezelite/output_http.c
 @@ -161,6 +161,56 @@ bool output_start(struct thread_ctx_s *ctx) {
@@ -319,7 +319,7 @@ index 4609cb50..e34467c8 100644
  		FD_SET(sock, &rfds);
  		bool res = true;
 diff --git a/application/squeezelite/slimproto.c b/application/squeezelite/slimproto.c
-index 63328dd7..30b75de2 100644
+index 63328dd..30b75de 100644
 --- a/application/squeezelite/slimproto.c
 +++ b/application/squeezelite/slimproto.c
 @@ -1201,7 +1201,7 @@ static bool process_start(u8_t format, u32_t rate, u8_t size, u8_t channels, u8_
@@ -332,7 +332,7 @@ index 63328dd7..30b75de2 100644
  			mimetype = mimetype_from_codec('p', ctx->mimetypes, format);
  		}
 diff --git a/application/squeezelite/squeezeitf.h b/application/squeezelite/squeezeitf.h
-index 5c2ccc90..d4eb8de1 100644
+index 5c2ccc9..d4eb8de 100644
 --- a/application/squeezelite/squeezeitf.h
 +++ b/application/squeezelite/squeezeitf.h
 @@ -57,6 +57,7 @@ typedef	struct sq_dev_param_s {
