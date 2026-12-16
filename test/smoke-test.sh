@@ -112,16 +112,19 @@ rpc "" '["audioin","status"]' | head -c 300 | sed 's/^/        /'; echo
 echo "LMS plugins and SR11 bridge:"
 check "plugins from LMS_PLUGINS installed" r '! /usr/local/sbin/audioos-lms-plugins --list | grep -qE "not installed|nije instaliran"'
 check "Unified Music from the repository"    r 'test -f /var/lib/squeezeboxserver/cache/InstalledPlugins/Plugins/UnifiedMusic/install.xml'
-check "repositories and auto update"   r 'for r in cast-nowplaying cd-plugin audioin-plugin unified-music waveform material-routing vumeter; do sudo grep -q "nas963.github.io/lyrion-$r/repo.xml" /var/lib/squeezeboxserver/prefs/plugin/extensions.prefs || exit 1; done; sudo grep -qE "^auto: .?1" /var/lib/squeezeboxserver/prefs/plugin/extensions.prefs'
+check "repositories and auto update"   r 'for r in cast-nowplaying cd-plugin audioin-plugin unified-music waveform material-routing vumeter roomeq-plugin; do sudo grep -q "nas963.github.io/lyrion-$r/repo.xml" /var/lib/squeezeboxserver/prefs/plugin/extensions.prefs || exit 1; done; sudo grep -qE "^auto: .?1" /var/lib/squeezeboxserver/prefs/plugin/extensions.prefs'
 check "Waveform loaded (waveform status)"  bash -c "curl -s -m 10 -d '{\"id\":1,\"method\":\"slim.request\",\"params\":[\"\",[\"waveform\",\"status\"]]}' http://127.0.0.1:9000/jsonrpc.js | jq -e .result.total"
 check "Material Routing block in custom.js"   r 'sudo grep -q "^// MaterialRouting start" /var/lib/squeezeboxserver/prefs/material-skin/custom.js'
 check "VU Meter loaded, block in custom.js"   r 'curl -s -m 10 -d "{\"id\":1,\"method\":\"slim.request\",\"params\":[\"\",[\"vumeter\",\"config\"]]}" http://127.0.0.1:9000/jsonrpc.js | jq -e ".result.material" && sudo grep -q "^// VUMeter start" /var/lib/squeezeboxserver/prefs/material-skin/custom.js'
 check "VU service runs, sees the player (-v)"   r 'systemctl is-active -q vumeterd && test "$(curl -s -m 5 http://127.0.0.1:9095/players | jq length)" -ge 1 && grep -q " -v" /run/audioos/squeezelite.args'
+check "Room EQ loaded (roomeq status)"    bash -c "curl -s -m 10 -d '{\"id\":1,\"method\":\"slim.request\",\"params\":[\"\",[\"roomeq\",\"status\"]]}' http://127.0.0.1:9000/jsonrpc.js | jq -e .result"
+check "SqueezeDSP from the repository"      r 'test -f /var/lib/squeezeboxserver/cache/InstalledPlugins/Plugins/SqueezeDSP/install.xml'
 check "Material is the default skin"     bash -c 'curl -s -m 10 http://127.0.0.1:9000/ | grep -q "material/"'
 check "Material: technical details by default" r 'sudo grep -q techInfo..true /var/lib/squeezeboxserver/prefs/plugin/material-skin.prefs'
 check "YouTube plugin loaded"              curl -sf -m 10 -o /dev/null http://127.0.0.1:9000/plugins/YouTube/settings/basic.html
 check "no programs for other platforms"     r '! ls /var/lib/squeezeboxserver/cache/InstalledPlugins/Plugins/{UPnPBridge,CastBridge,YouTube}/Bin | grep -qE ".exe$|macos|aarch64"'
 check "SR11 bridge in place (both programs)" r 'test "$(sudo /usr/local/sbin/audioos-sr11-bridge status | grep -c ": SR11$")" = 2'
+check "SR11 legacy build in the ISO"         r 'test -x /usr/local/share/audioos/sr11bridge/legacy/squeeze2upnp-linux-x86_64-static'
 check "SR11 check at LMS start"      r 'systemctl cat lyrionmusicserver | grep -q "audioos-sr11-bridge check"'
 check "dsdplay works (DSD for SR11)"        r '/var/lib/squeezeboxserver/cache/InstalledPlugins/Plugins/DSDPlayer/Bin/x86_64-linux/dsdplay -h 2>&1 | grep -q "^Usage:"'
 

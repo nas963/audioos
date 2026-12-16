@@ -107,8 +107,8 @@ server side "Save as default" with `techInfo` and `browseTechInfo`.
 
 | Plugin | Source |
 |---|---|
-| Material Skin, Music & Artist Information, Qobuz, TIDAL, YouTube, UPnP/DLNA Bridge, Chromecast Bridge (CastBridge), Radio Paradise, DSDPlayer | official LMS repository (`LMS_PLUGINS` in defaults.conf) |
-| Cast Now Playing, AudioCD, AudioIn, Unified Music, Waveform, Material Routing, VU Meter | the plugins' own repositories (`LMS_EXTRA_REPOS`, nas963/lyrion-*) |
+| Material Skin, Music & Artist Information, Qobuz, TIDAL, YouTube, UPnP/DLNA Bridge, Chromecast Bridge (CastBridge), Radio Paradise, DSDPlayer, SqueezeDSP | official LMS repository (`LMS_PLUGINS` in defaults.conf) |
+| Cast Now Playing, AudioCD, AudioIn, Unified Music, Waveform, Material Routing, VU Meter, Room EQ | the plugins' own repositories (`LMS_EXTRA_REPOS`, nas963/lyrion-*) |
 
 When the ISO is built, the plugins are downloaded, checked (SHA1) and installed the way the LMS
 plugin manager does it, so LMS then updates them itself (Settings > Plugins). Programs for other
@@ -139,6 +139,12 @@ Material Routing: the address in the address bar follows the settings page open 
 (Server settings, plugin pages), so a refresh opens the same page again, and Back returns to the
 previous one instead of closing the dialog.
 
+Room EQ: measures the room response of a player (a USB measurement microphone on the server
+through `arecord`, or the microphone of a phone through the page's HTTPS address) and applies a
+per channel correction through SqueezeDSP. Only players with a Room EQ correction play through
+SqueezeDSP; the others stay native (bit-perfect). The page: `http://<server>:9000/plugins/RoomEQ/index.html`
+or the Room EQ plugin settings.
+
 A system installed from an older ISO has AudioCD, AudioIn and Unified Music as manual copies in
 `/var/lib/squeezeboxserver/Plugins`, which LMS does not update. Moving to the repository versions
 (the manual copies are deleted along the way):
@@ -150,16 +156,34 @@ sudo audioos-lms-plugins AudioCD AudioIn UnifiedMusic Waveform
 ## SR11 UPnP bridge
 
 The ISO includes a modified UPnP/DLNA bridge for the FiiO SR11 (squeeze2upnp + `sr11_bridge.patch`,
-`vendor/sr11bridge`). With `SR11_BRIDGE=on` (default) `audioos-sr11-bridge`:
+`vendor/sr11bridge`), in two builds:
+
+| `SR11_BRIDGE` | Program | When it is used |
+|---|---|---|
+| `on` (default) | built on UPnPBridge 3.4.12 (`vendor/sr11bridge`) | only with UPnPBridge 3.4.12; with another version the original runs |
+| `legacy` | the older, tested build on 3.4.10 (`vendor/sr11bridge/legacy`) | with any UPnPBridge version |
+| `off` | the plugin's original | |
+
+`legacy` is the way back to the build that was tested with the SR11, whatever the plugin version
+(the plugin's Perl part did not change from 3.4.10 to 3.4.12; `audioos-sr11-bridge status` notes the
+difference). With `on` or `legacy`, `audioos-sr11-bridge`:
 - replaces the UPnPBridge plugin's program (`squeeze2upnp-linux-x86_64` and `-static`; the original
-  is kept as `.orig`), **only if the plugin is the version the bridge was built for** (3.4.10),
+  is kept as `.orig`, and refreshed when the plugin brings a new one),
 - in `upnpbridge.xml`, in the block of each device whose name contains "SR11", adds the SR11 options
   that are missing (`sr11_xml.py`: the whole recommended block; of the existing values only `raw` in
   `raw_audio_format`, which crashes the bridge, and `pcn` in `codecs` are corrected; a backup is made),
 - checks this at **every LMS start**, so also after a plugin update that brings back the original.
 
-When a new version of the UPnPBridge plugin comes out, the original stays, and `setup` /
-`audioos-sr11-bridge status` reports that the bridge has to be rebuilt. The SR11 shows up in
+When a new version of the UPnPBridge plugin comes out, with `on` the original runs, and `setup` /
+`audioos-sr11-bridge status` reports that the bridge has to be rebuilt (or `legacy` chosen). Rebuilding,
+on Linux x86_64 (e.g. WSL Debian with `build-essential`), then into the ISO:
+
+```bash
+bash tools/build-sr11bridge.sh 3.4.13    # upstream + sr11_bridge.patch -> ../Roon/sr11-bridge
+bash tools/vendor-sr11bridge.sh          # -> vendor/sr11bridge (+ legacy)
+```
+
+After that, the version in the `on` row above also has to be updated. The SR11 shows up in
 `upnpbridge.xml` only once the bridge has found it on the network; the options are then added at
 the next LMS start, or at once: `sudo setup` -> Network and sharing -> SR11 bridge now (or
 `sudo audioos-sr11-bridge`). `SR11_BRIDGE=off` brings back the original plugin.

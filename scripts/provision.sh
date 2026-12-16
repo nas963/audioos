@@ -144,21 +144,25 @@ systemctl enable vumeterd.service
 
 say "LMS plugins from repositories (LMS_PLUGINS)"
 # Material Skin, Music & Artist Information, Qobuz, TIDAL, UPnP/DLNA and Chromecast bridge,
-# Radio Paradise, and from LMS_EXTRA_REPOS Cast Now Playing, AudioCD, AudioIn, Unified Music, Waveform,
-# Material Routing and VU Meter:
+# Radio Paradise, DSDPlayer, SqueezeDSP, and from LMS_EXTRA_REPOS Cast Now Playing, AudioCD, AudioIn,
+# Unified Music, Waveform, Material Routing, VU Meter and Room EQ:
 # as from the LMS plugin manager (cache/InstalledPlugins + extensions.prefs, and extra repositories),
 # so LMS then updates them itself. Logins (Qobuz, TIDAL) are entered after the install.
 /usr/local/sbin/audioos-lms-plugins
 
 say "SR11 UPnP bridge"
 # vendor/sr11bridge: tools/vendor-sr11bridge.sh. Modified squeeze2upnp for the FiiO SR11; it is put in place by
-# audioos-sr11-bridge (SR11_BRIDGE=on) at every LMS start, with the UPnPBridge plugin of the same version.
+# audioos-sr11-bridge at every LMS start: SR11_BRIDGE=on the current build with the UPnPBridge plugin of the same
+# version, SR11_BRIDGE=legacy the older build (legacy/, made on 3.4.10) with any plugin version.
 SR11=$REPO/vendor/sr11bridge
 [ -f "$SR11/VERSION" ] || die "$SR11 is missing (run tools/vendor-sr11bridge.sh)"
 (cd "$SR11" && sha256sum -c --status SHA256SUMS) || die "SR11 bridge: SHA256 does not match"
-install -d "$SHARE/sr11bridge"
+(cd "$SR11/legacy" && sha256sum -c --status SHA256SUMS) || die "SR11 bridge (legacy): SHA256 does not match"
+install -d "$SHARE/sr11bridge" "$SHARE/sr11bridge/legacy"
 install -m 755 "$SR11/squeeze2upnp-linux-x86_64-static" "$SR11/sr11_xml.py" "$SHARE/sr11bridge/"
 install -m 644 "$SR11/VERSION" "$SR11/README.md" "$SR11/UPSTREAM_COMMIT" "$SHARE/sr11bridge/"
+install -m 755 "$SR11/legacy/squeeze2upnp-linux-x86_64-static" "$SHARE/sr11bridge/legacy/"
+install -m 644 "$SR11/legacy/VERSION" "$SR11/legacy/UPSTREAM_COMMIT" "$SHARE/sr11bridge/legacy/"
 /usr/local/sbin/audioos-sr11-bridge check
 
 say "Services"

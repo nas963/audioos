@@ -63,8 +63,8 @@ for r in "${EXTRA_REPOS[@]}"; do
     else log "$(M "cannot download plugin repository" "ne mogu da preuzmem repozitorijum plugina"): $r"; fi
 done
 
-# Picks an entry from all repositories (name, LMS version within minTarget/maxTarget, no
-# special target, newest version) -> url sha version
+# Picks an entry from all repositories (name, LMS version within minTarget/maxTarget, target
+# empty or one of unix/linux, also in a list like "unix|mac", newest version) -> url sha version
 pick() {
     python3 - "$1" "$lms_ver" "${repo_files[@]}" <<'PY'
 import sys, xml.etree.ElementTree as ET
@@ -81,8 +81,11 @@ for xmlf in files:
         plugins += list(ET.parse(xmlf).getroot().iter('plugin'))
     except ET.ParseError:
         pass
+def for_us(t):
+    # target: empty, one system or several separated by "|" (e.g. Waveform: "unix|mac")
+    return t == '' or any(x.strip().lower() in ('unix', 'linux') for x in t.split('|'))
 for p in plugins:
-    if p.get('name') != name or p.get('target', '') not in ('', 'unix', 'linux'):
+    if p.get('name') != name or not for_us(p.get('target', '')):
         continue
     if ver and not (v(p.get('minTarget', '0')) <= v(ver) <= v(p.get('maxTarget', '*'))):
         continue

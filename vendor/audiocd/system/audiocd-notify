@@ -11,7 +11,7 @@ PREFS="${AUDIOCD_PREFS:-/var/lib/squeezeboxserver/prefs/server.prefs}"
 dev="${1:-}"
 case "$dev" in
 	''|*[!A-Za-z0-9_-]*)
-		echo "audiocd-notify: neispravno ime uredjaja '$dev'" >&2
+		echo "audiocd-notify: invalid device name '$dev'" >&2
 		exit 0
 		;;
 esac

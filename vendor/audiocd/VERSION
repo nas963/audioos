@@ -1,4 +1,4 @@
-commit=e462425
-date=2026-11-27
-subject=Release 1.6.1: repo.xml (updates through Lyrion)
-plugin_version=1.6.1
+commit=9fb014a
+date=2026-12-14
+subject=Release 1.7.14: GnuDB works again (registered client name)
+plugin_version=1.7.14
